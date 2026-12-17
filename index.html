@@ -1006,6 +1006,11 @@
   .auth-switch{text-align:center; margin-top:20px; font-size:13px; color:var(--txt-2);}
   .auth-switch button{background:none; border:none; color:var(--blue2); font-weight:700; font-size:13px; font-family:var(--font-jp);
     cursor:pointer; padding:2px 4px; text-decoration:underline; text-underline-offset:3px;}
+  /* ログイン画面は濃い緑の上なので、文字は明るい色にする */
+  #authgate .auth-brand .t, #authgate .auth-title{color:#eef4ef;}
+  #authgate .auth-brand .sub, #authgate .auth-lead, #authgate .auth-field label, #authgate .auth-switch, #authgate .auth-foot{color:#c3d3c9;}
+  #authgate .auth-switch button, #authgate .auth-msg.ok{color:#e6c36a;}
+  #authgate .auth-msg{color:#ffb4a6;}
   .auth-foot{text-align:center; margin-top:26px; font-size:11px; color:var(--txt-3); line-height:1.6;}
   .auth-spin{width:16px; height:16px; border:2px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%;
     animation:authspin .7s linear infinite;}
@@ -1085,7 +1090,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v89';
+const APP_VER='atlas-v90';
 
 /* ============ アイコン ============ */
 const IC={
@@ -1222,8 +1227,13 @@ async function loadAdminFlag(){
   if(!sb) return;
   try{ const {data}=await sb.from('profiles').select('is_admin').maybeSingle(); _isAdmin=!!(data&&data.is_admin); }catch(e){}
 }
+// この端末に記録が1件も無いか（消えた端末・新しい端末）
+function localIsEmpty(){ return !logs.length && !meals.length && !bw.length && !meas.length; }
+function payloadHasRecords(p){ return !!p && ['logs','meals','bw','meas'].some(k=>Array.isArray(p[k])&&p[k].length>0); }
+let _synced=false;   // クラウドの中身を1回確かめるまでは書き込まない（空の端末が記録を消すのを防ぐ）
 async function pushCloud(){
   if(!CLOUD_ON||!sb||_pushing) return;
+  if(!_synced){ await pullCloud(); return; }
   const user=await currentUser(); if(!user) return;
   _pushing=true; const now=new Date().toISOString();
   try{
@@ -1239,9 +1249,11 @@ async function pullCloud(){
   try{
     const {data,error}=await sb.from('gym_state').select('payload,updated_at').eq('user_id',user.id).maybeSingle();
     if(error){ console.warn('[sync] pull失敗',error); return {status:'error'}; }
+    _synced=true;
     if(!data){ await pushCloud(); return {status:'seeded'}; }          // クラウド未作成→今のローカルを初期アップ
     const cloudT=_ms(data.updated_at), localT=_ms(syncMeta().lastEdit);
-    if(cloudT>localT){ applyPayload(data.payload); setSyncMeta({lastPull:data.updated_at}); return {status:'pulled'}; }
+    // 起動しただけでも lastEdit は「今」になる。端末が空でクラウドに記録がある時は、時刻に関係なくクラウドを採用する
+    if(cloudT>localT || (localIsEmpty()&&payloadHasRecords(data.payload))){ applyPayload(data.payload); setSyncMeta({lastPull:data.updated_at}); return {status:'pulled'}; }
     await pushCloud(); return {status:'kept-local'};                   // ローカルの方が新しい→上書き防止でpush
   }catch(e){ console.warn('[sync] pull例外',e); return {status:'error'}; }
 }
@@ -1272,6 +1284,19 @@ function authErrMsg(e){
   if(m.includes('network')||m.includes('fetch')||m.includes('failed to')) return 'ネットワークに接続できません。通信環境をご確認ください。';
   return 'うまくいきませんでした。少し時間をおいて再度お試しください。';
 }
+// 保管庫（無料枠）はしばらく使わないと休む。起きるまで1〜3分かかるので、自動で待って試し直す
+function isAsleepErr(e){ const st=e&&e.status, m=((e&&e.message)||'').toLowerCase();
+  return navigator.onLine!==false && (st===0||st>=500||m.includes('fetch')||m.includes('network')); }
+async function signInWaiting(email,pw,msg){
+  const until=Date.now()+4*60*1000;
+  for(;;){
+    const {error}=await sb.auth.signInWithPassword({email,password:pw});
+    if(!error) return;
+    if(!isAsleepErr(error)||Date.now()>until) throw error;
+    msg.className='auth-msg ok'; msg.textContent='記録の保管庫を起こしています。1〜3分ほど、このままお待ちください…';
+    await new Promise(r=>setTimeout(r,8000));
+  }
+}
 async function doAuth(){
   if(!sb) return;
   const id=document.getElementById('authId').value.trim();
@@ -1292,8 +1317,7 @@ async function doAuth(){
       msg.className='auth-msg ok'; msg.textContent='アカウントを作成しました。同期を開始します…';
       await afterLogin(true);
     } else {
-      const {error}=await sb.auth.signInWithPassword({email,password:pw});
-      if(error) throw error;
+      await signInWaiting(email,pw,msg);
       msg.className='auth-msg ok'; msg.textContent='ログインしました。同期しています…';
       await afterLogin(false);
     }
