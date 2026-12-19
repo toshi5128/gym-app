@@ -1017,6 +1017,7 @@
   :root[data-theme="light"] .auth-spin{border-color:rgba(255,255,255,.5); border-top-color:#fff;}
   @keyframes authspin{to{transform:rotate(360deg);}}
 </style>
+<link rel="stylesheet" href="coach.css">
 </head>
 <body>
 <header>
@@ -1090,7 +1091,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v90';
+const APP_VER='atlas-v91';
 
 /* ============ アイコン ============ */
 const IC={
@@ -3795,6 +3796,10 @@ if('serviceWorker' in navigator){
     setInterval(()=>reg.update(), 60*60*1000); }).catch(()=>{}); });
 }
 </script>
+<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js／分析=coach-stats.js。AIは呼ばない -->
+<script src="coach-core.js"></script>
+<script src="coach-ui.js"></script>
+<script src="coach-stats.js"></script>
 <script src="https://toshi5128.github.io/ai-news/hayato-sync.js" defer></script><!-- ハヤトへ記録を渡す（合言葉がある端末だけ） -->
 </body>
 </html>

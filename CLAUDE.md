@@ -51,6 +51,16 @@
 - データ：`meals` / `mealPresets` / `myFoods` / `drinks` / `drinkPresets` / `supps` / `suppPresets`（`collectPayload`・`applyPayload`・`saveAllLocal` に登録済み）。
   設定は `settings.nutri`（bfPct/activity/deficit/targetBf/boundaryHour/eatOutDow/eatOutKcal/cond/overrideKcal）。
 
+## ATLAS AI PERSONAL COACH（2026-12-19〜）— ジムで開くだけで「今日のメニュー→ワンタップ記録→自動休憩→次回の重さ→第2の脳」
+- 計算＝`coach-core.js`（グローバル `COACH`）。**スマホとPC（`coach-cli.js`＝第2の脳への書き出し）で同じ1ファイル**。計算をほかに書かない。テスト＝`tests/coach.test.js`（12/19の肩トレの本人報告で検証）。
+- 画面＝`coach-ui.js`（今日タブの一番上のHOMEカード・全画面のトレーニング画面・設定タブの「第2の脳との同期」）／`coach-stats.js`（分析タブの一番上）／`coach.css`（深緑×黒×白）。index.html は読み込み3行＋css1行だけ。
+- 記録は**今までと同じ logs** に入れる（`sid`=トレーニングID・`form`=フォーム条件・`lt`=重さの種類・set.`side/rir/pain/fb/t/rest`を足しただけ）。ウォームアップは `warm`（判定・ベスト・総負荷に入れない）。
+- コーチの設定・区切り・ChatGPTで決めたメニューは **`settings.coach`**（cfg/plans/policies/sessions/active/checkin/profile/focus/rt）。settings に入れたのは、クラウド同期とももへの受け渡しに**変更なしで乗る**ため。
+- 休憩タイマーは**終わる時刻（active.restEndsAt）を保存**。画面を閉じても・再読み込みしても残りがずれない。
+- 第2の脳：スマホ→もも（`/api/life`・hayato-sync.js と同じ宛先と合言葉）→ `hayato/life.py` が `thought-engine/engine/te_atlas.py` をすぐ実行 → `notes/share/筋トレの今.md`（要約）＋`notes/atlas/`（全履歴）→ te_karte（10分ごと）で最新カルテ。PCが止まっている間はスマホに残り、つながった時に送る（30秒→2分→10分でやり直し）。
+- ChatGPT→ATLAS：本人が ChatGPT で「ATLAS採用」と書いた物だけ（te_atlas.py が会話の取り込みから拾う）→ `/api/life/atlas` → アプリが受け取る。貼り付けでも取り込める（設定タブ）。
+- 通し試験＝`python -X utf8 tests/e2e_coach.py <atlas-backup.json> <出力>`（テスト用の端末・本番には送らない）。
+
 ## デザイン指針（厳守）
 - **エメラルド×クリーム版（2026-07-08〜）**：金×緑×黒×白。**背景＝深いエメラルド**`--bg:#0e2c22`（glow`#153a2c`）／**カード＝金みの白（クリーム）**`--surface:#e9dfc2`（副`#e0d4b2`/チップ`#e5dabb`）／**カード内の文字＝濃いチャコール**`--txt:#1c1a17`（副`#5a5347`/薄`#8a7f6a`）／主役＝ゴールド`--blue:#a8842f`。トークンは `:root[data-theme="light"]` に定義（命名は名残・applyThemeが常にlight固定）。
 - **地の上と中で文字色が違う**：緑地の上に乗る要素（ヘッダー`.brand`／`.eyebrow`／`.fade-in>.hint`／`.empty`）は**ライト**に個別上書き。カードの中は濃い文字。→ 新しく緑地の上に直接テキストを置く時は要ライト化。

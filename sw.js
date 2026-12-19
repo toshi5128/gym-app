@@ -1,11 +1,15 @@
 /* ATLAS service worker
    HTMLは「ネットワーク優先」（常に最新を取得、オフライン時のみキャッシュ）、
    アイコン等の静的アセットは「キャッシュ優先」。更新したら CACHE のバージョンを上げる。 */
-const CACHE = 'atlas-v90';
+const CACHE = 'atlas-v91';
 const ASSETS = [
   './',
   './index.html',
   './keiryo-calc.js',
+  './coach-core.js',
+  './coach-ui.js',
+  './coach-stats.js',
+  './coach.css',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
