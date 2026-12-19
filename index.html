@@ -1023,7 +1023,7 @@
 <header>
   <div class="brand">
     <div class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6v12M3.5 8.5v7M17.5 6v12M20.5 8.5v7M6.5 12h11"/></svg></div>
-    <div><div class="t">ATLAS</div><div class="sub">STRENGTH LOG <span id="hdrVer"></span></div></div>
+    <div><div class="t">ATLAS</div><div class="sub">AI PERSONAL COACH <span id="hdrVer"></span></div></div>
     <div class="date"><div class="d" id="hdrDate"></div><div class="w" id="hdrWeek"></div></div>
   </div>
   <div class="wkbar" id="wkbar">
@@ -1091,7 +1091,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v91';
+const APP_VER='atlas-v92';
 
 /* ============ アイコン ============ */
 const IC={
@@ -1434,6 +1434,7 @@ let photoCache=[];        // {id,date,cap,data(dataURL),createdAt,pose}
 /* 撮る向き・部位。毎回この決まったポーズで撮ると変化が比べやすい（poseキーは保存値なので変更禁止） */
 const POSES=[
   {k:'front', n:'前',   g:'正面を向いてまっすぐ立つ。腕は体の横に自然におろし、力は抜いたまま。'},
+  {k:'side',  n:'横',   g:'体の右側をカメラに向けてまっすぐ立つ。腕は体の横におろし、力は抜いたまま（厚みを見る）。'},   // 2026-12-19 側面
   {k:'rear',  n:'後ろ', g:'背中を向けてまっすぐ立つ。腕は体の横におろし、力は抜いたまま。'},
   {k:'chest', n:'胸',   g:'正面で両手を胸の前で合わせ、押し合うように胸に力を入れる。'},
   {k:'lats',  n:'背中', g:'背中を向けて両手を腰に当て、脇の下を広げる（ラットスプレッド）。'},
@@ -1535,7 +1536,7 @@ let libOpen=new Set();
 let accOpen=new Set();  // 設定タブ：開いているセクション（初期は全て折りたたみ）
 
 /* ===== Tier3: 採寸・筋力スタンダード・連続記録・本格チャート ===== */
-const MEAS_LIST=[['chest','胸囲'],['waist','ウエスト'],['arm','上腕'],['thigh','太もも'],['shoulder','肩幅'],['calf','ふくらはぎ']];
+const MEAS_LIST=[['chest','胸囲'],['waist','腹囲'],['arm','腕囲'],['shoulderC','肩周囲'],['shoulder','肩幅'],['thigh','太もも'],['calf','ふくらはぎ']];   // 2026-12-19 肩周囲を追加（キーは保存値なので既存は変えない）
 function measSeries(key){ return meas.filter(m=>m.key===key).sort((a,b)=>a.date.localeCompare(b.date)); }
 function weekStartOf(ds){ const a=ds.split('-').map(Number); const d=new Date(a[0],a[1]-1,a[2]); d.setDate(d.getDate()-((d.getDay()+6)%7)); return ymd(d); }
 function shiftWeek(ws,n){ const a=ws.split('-').map(Number); const d=new Date(a[0],a[1]-1,a[2]+7*n); return ymd(d); }

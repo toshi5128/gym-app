@@ -137,6 +137,8 @@ with sync_playwright() as p:
         pg.screenshot(path=str(OUT / f"{tag}_6_stats.png"), full_page=False)
         pg.evaluate("setTab('more')"); pg.wait_for_selector("#ccSyncCard"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(OUT / f"{tag}_7_sync.png"), full_page=False)
+        pg.evaluate("setTab('photos')"); pg.wait_for_timeout(800); ok(f"[{tag}] 写真に「横」がある", "横" in pg.inner_text("#view"))
+        pg.evaluate("setTab('history')"); pg.wait_for_timeout(500); pg.evaluate("setTab('meal')"); pg.wait_for_timeout(500); pg.evaluate("setTab('pl')"); pg.wait_for_timeout(500)
         ok(f"[{tag}] 画面エラーなし（最後まで）", not errs, "; ".join(errs)[:300])
         posts.clear(); calls["n"] = 0
         ctx.close()
