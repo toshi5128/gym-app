@@ -1017,7 +1017,7 @@
   :root[data-theme="light"] .auth-spin{border-color:rgba(255,255,255,.5); border-top-color:#fff;}
   @keyframes authspin{to{transform:rotate(360deg);}}
 </style>
-<link rel="stylesheet" href="coach.css">
+<link rel="stylesheet" href="coach.css?v=95">
 </head>
 <body>
 <header>
@@ -1091,7 +1091,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v94';
+const APP_VER='atlas-v95';
 
 /* ============ アイコン ============ */
 const IC={
@@ -1144,8 +1144,8 @@ let exercises=load(KEY_EX,DEFAULT_EX), logs=load(KEY_LOG,[]), routines=load(KEY_
 let bw=load(KEY_BW,[]);                       // [{date, kg}]
 let meas=load(KEY_MEAS,[]);                   // [{date, key, v}] 採寸(cm)
 let settings=Object.assign({rest:90, autoTimer:true, sound:true, soundType:'beep3', soundLong:true, autoRestType:true, bar:20, smithBar:10, units:'kg', sex:'male', goal:'hypertrophy', level:'int', days:4, physique:null, theme:'light', onboarded:false, guideSeen:false, qsDismissed:false, migratedArm:false, fixedSplit5:false, plates:[20,15,10,5,2.5,1.25]}, load(KEY_SET,{}));
-function applyTheme(){ document.documentElement.setAttribute('data-theme','light');
-  const m=document.querySelector('meta[name="theme-color"]'); if(m)m.content='#0e2c22'; }
+function applyTheme(){ document.documentElement.setAttribute('data-theme','atlas');
+  const m=document.querySelector('meta[name="theme-color"]'); if(m)m.content='#081e18'; }
 applyTheme();
 let prog=load(KEY_PROG,{program:'531', week:1, cycle:1, tm:{bench:null,squat:null,dead:null}});  // パワーリフティングプログラム
 let dayInfo=load(KEY_DAY,{});   // {date:{cond:1-5, sleep:number|null, memo:string}} その日の体調・メモ
@@ -1671,7 +1671,15 @@ const TABS=[['log','今日',IC.today],['meal','食事',IC.meal],['history','履�
 let tab='log';
 document.getElementById('nav').innerHTML=TABS.map(([id,label,ic])=>`<button data-tab="${id}" class="${id==='log'?'active':''}">${ic}${label}</button>`).join('');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
-function setTab(t){ tab=t; animateIn=true; document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===t)); render(); }
+function openManualLog(){
+  setTab('log');
+  const panel=document.querySelector('.ar-manual');
+  if(panel) { panel.open=true; panel.scrollIntoView({block:'start'}); }
+  else window.scrollTo(0,0);
+}
+function setTab(t){
+  if(tab!==t) window.scrollTo(0,0);
+  tab=t; animateIn=true; document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===t)); render(); }
 function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1500); }
 
 /* ============ サウンド / 振動 ============ */
@@ -2114,11 +2122,11 @@ function shiftMonth(ym,delta){ let [y,m]=ym.split('-').map(Number); m+=delta; wh
 function buildCalendar(){
   const ym=calMonth||todayStr().slice(0,7); const [y,m]=ym.split('-').map(Number);
   const startDow=new Date(y,m-1,1).getDay(); const daysInMonth=new Date(y,m,0).getDate();
-  const byDate={}; logs.forEach(l=>{ if(l.date.startsWith(ym)){ (byDate[l.date]=byDate[l.date]||new Set()); if(l.rtId&&rtObj(l.rtId))byDate[l.date].add(rtObj(l.rtId).name); } });
+  const byDate={}; logs.forEach(l=>{ if(l.date.startsWith(ym)){ (byDate[l.date]=byDate[l.date]||new Set()); byDate[l.date].add((l.rtId&&rtObj(l.rtId)?.name)||exMuscle(l.exId)||"●"); } });
   const wk=['日','月','火','水','木','金','土'];
   let cells=''; for(let i=0;i<startDow;i++)cells+=`<div class="cal-cell empty"></div>`;
   for(let d=1;d<=daysInMonth;d++){ const ds=`${ym}-${String(d).padStart(2,'0')}`; const parts=byDate[ds]?[...byDate[ds]]:[];
-    const has=parts.length>0, mk=has?parts.map(p=>p[0]).join('').slice(0,3):'';
+    const has=parts.length>0, mk=has?parts.map(p=>p[0]).join('').slice(0,3).replace(/[&<>]/g,'●'):'';
     cells+=`<div class="cal-cell ${has?'has':''} ${ds===todayStr()?'today':''} ${ds===histSelDate?'sel':''}" data-cd="${ds}"><span class="cal-d">${d}</span>${has?`<span class="cal-mk">${mk}</span>`:''}</div>`; }
   return `<div class="card cal-card">
     <div class="cal-head"><button class="cal-nav" data-cm="prev">‹</button>
@@ -2141,6 +2149,8 @@ function monthSummaryHtml(){
   const IC_BUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16"/><circle cx="8" cy="17.5" r="1.2"/><circle cx="16" cy="17.5" r="1.2"/></svg>';
   const IC_PLANE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 15.5v-1.7l-7.5-4.7V3.4a1.5 1.5 0 0 0-3 0v5.7L3 13.8v1.7l7.5-2.3v4.9l-2 1.4V21l3.5-1 3.5 1v-1.5l-2-1.4v-4.9z"/></svg>';
   return `
+    ${buildCalendar()}
+    <details class="ar-more ar-total"><summary>負荷量とトレーニング日数<span>＋</span></summary>
     <div class="dash-total card">
       <div class="dt-l">総合計負荷量</div>
       <div class="dt-v tnum">${(vAll/1000).toFixed(2)}<small> t</small></div>
@@ -2151,7 +2161,7 @@ function monthSummaryHtml(){
       <div class="card dash-mini"><div class="dm-l">合計負荷量 / 28日間</div><div class="dm-v tnum">${(v28/1000).toFixed(2)}<small> t</small></div><div class="dm-eq">${IC_BUS}バス × ${(v28/1000/10).toFixed(1)}</div></div>
     </div>
     <div class="dash-cnt card"><div class="dc"><b>${monthDays}</b><s>今月のトレ日数</s></div><div class="dc-div"></div><div class="dc"><b>${totalDays}</b><s>通算トレ日数</s></div></div>
-    ${buildCalendar()}`;
+    </details>`;
 }
 
 function renderHistory(){
@@ -2160,8 +2170,8 @@ function renderHistory(){
   function wireCal(){ v.querySelectorAll('[data-cm]').forEach(b=>b.onclick=()=>{ calMonth=shiftMonth(calMonth,b.dataset.cm==='prev'?-1:1); renderHistory(); });
     v.querySelectorAll('[data-cd]').forEach(c=>c.onclick=()=>{ histSelDate=c.dataset.cd; renderHistory(); const el=document.getElementById('histRecords'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }); }
   const addBtn=`<button class="btn ghost" id="histAdd" style="margin-bottom:16px;display:flex;align-items:center;justify-content:center;gap:8px">＋ 日付を選んで記録を追加・編集</button>`;
-  if(!logs.length){ v.innerHTML=`<div class="fade-in"><div class="eyebrow" style="margin-top:6px">今月のまとめ</div>${monthSummaryHtml()}<div class="eyebrow">記録の履歴</div>${addBtn}<div class="empty">${IC.history.replace('<svg','<svg width=30 height=30')}まだ記録がありません。<br>カレンダーの日付や上のボタンから、いつでも追加できます。</div></div>`;
-    document.getElementById('histAdd').onclick=()=>setTab('log'); wireCal(); return; }
+  if(!logs.length){ v.innerHTML=`<div class="fade-in"><div class="eyebrow" style="margin-top:6px">トレーニング履歴</div>${monthSummaryHtml()}<div class="eyebrow">記録の履歴</div>${addBtn}<div class="empty">${IC.history.replace('<svg','<svg width=30 height=30')}まだ記録がありません。<br>カレンダーの日付や上のボタンから、いつでも追加できます。</div></div>`;
+    document.getElementById('histAdd').onclick=openManualLog; wireCal(); return; }
   const byDate={}; logs.forEach(l=>{ (byDate[l.date]=byDate[l.date]||[]).push(l); });
   const dates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a));
   if(!histSelDate) histSelDate=dates[0]||todayStr();
@@ -2175,12 +2185,12 @@ function renderHistory(){
   const panel=rec.length
     ? `<div class="hist-summary">${summary}</div>${dayInfoHtml(histSelDate)}${selItems}${selPhHtml}<button class="btn ghost sm" data-add="${histSelDate}" style="width:100%;margin-top:10px">＋ この日に種目を追加</button>`
     : `<div class="empty" style="padding:22px 16px">${IC.history.replace('<svg','<svg width=26 height=26')}この日はまだ記録がありません。<br><button class="btn ghost sm" data-add="${histSelDate}" style="margin-top:12px">＋ この日に記録する</button></div>`;
-  v.innerHTML=`<div class="fade-in"><div class="eyebrow" style="margin-top:6px">今月のまとめ</div>${monthSummaryHtml()}<div class="hint" style="border:none;padding:0 2px;margin:2px 0 14px;color:#c9d6cd">カレンダーの日付を押すと、その日の記録が下に出ます。</div><div class="eyebrow" id="histRecords">${fmtDate(histSelDate)} の記録</div>${panel}</div>`;
+  v.innerHTML=`<div class="fade-in"><div class="eyebrow" style="margin-top:6px">トレーニング履歴</div>${monthSummaryHtml()}<div class="hint" style="border:none;padding:0 2px;margin:2px 0 14px;color:#c9d6cd">日付で絞り込み、種目をタップして訂正できます。</div><div class="eyebrow" id="histRecords">${fmtDate(histSelDate)} の記録</div>${panel}</div>`;
   wireCal();
   v.querySelectorAll('[data-pid]').forEach(t=>t.onclick=ev=>{ ev.stopPropagation(); openPhoto(t.dataset.pid); });
   v.querySelectorAll('.htap').forEach(it=>it.onclick=()=>{ const l=logs.find(x=>x.id===it.dataset.hid);
     workDate=it.dataset.hd; selRt=l?.rtId||null; if(l){ setTab('log'); loadForEdit(l.id); } });
-  v.querySelectorAll('[data-add]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); workDate=b.dataset.add; selRt=null; draftExId=null; clearDraft(); editId=null; setTab('log'); window.scrollTo({top:0,behavior:'smooth'}); });
+  v.querySelectorAll('[data-add]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); workDate=b.dataset.add; selRt=null; draftExId=null; clearDraft(); editId=null; openManualLog(); });
 }
 
 /* ============ スパークライン ============ */
@@ -2431,7 +2441,7 @@ function renderPhotos(){
   const galleryHtml=monthKeys.length?monthKeys.map(k=>{ const [y,m]=k.split('-'); /* この向き・部位の写真だけ */
     return `<div class="ph-month">${+y}年${+m}月 <span class="ph-count">${byMonth[k].length}枚</span></div>
       <div class="photo-grid" style="grid-template-columns:repeat(4,1fr)">${byMonth[k].map(p=>`<div class="thumb ${cmpPick&&p.id===cmpUsed[cmpPick]?'pick-on':''} ${phSel&&phSel.has(p.id)?'sel-on':''}" data-pid="${p.id}"><img src="${p.data}" loading="lazy" alt="">${phSel?`<span class="th-check">${phSel.has(p.id)?'✓':''}</span>`:thBadge(p.id)}</div>`).join('')}</div>`; }).join('')
-    : `<div class="empty" style="padding:22px">${IC.photos.replace('<svg','<svg width=28 height=28')}「${PO.n}」の写真はまだありません。<br>下の「＋ 写真を追加」から残しましょう。</div>`;
+    : `<div class="empty" style="padding:22px">${IC.photos.replace('<svg','<svg width=28 height=28')}「${PO.n}」の写真はまだありません。<br>「写真を追加」から残しましょう。</div>`;
 
   const dCur=phDate||todayStr();
   const dLab=fmtDateY(dCur)+(dCur===todayStr()?'・今日':'');
@@ -2791,7 +2801,7 @@ function renderPL(){
     if(!confirm('TMを '+prog.tm[id]+'kg → '+round25(prog.tm[id]*0.9)+'kg にリセットします。よろしいですか？'))return;
     prog.tm[id]=round25(prog.tm[id]*0.9); saveAll(); renderPL(); toast('TMをリセットしました'); });
   v.querySelectorAll('[data-plog]').forEach(b=>b.onclick=()=>{ const id=b.dataset.plog, tm=prog.tm[id];
-    workDate=todayStr(); selRt=null; editId=null; draftExId=id; draftSets=sch.sets.map(s=>({w:round25(tm*s[0]/100), r:s[1]})); setTab('log'); window.scrollTo({top:0}); toast('今日の記録に入れました'); });
+    workDate=todayStr(); selRt=null; editId=null; draftExId=id; draftSets=sch.sets.map(s=>({w:round25(tm*s[0]/100), r:s[1]})); openManualLog(); toast('今日の記録に入れました'); });
   v.querySelectorAll('[data-stick]').forEach(c=>c.onclick=()=>{ const [id,key]=c.dataset.stick.split(':'); stickSel[id]=stickSel[id]===key?null:key; renderPL(); });
 }
 
@@ -3253,8 +3263,10 @@ function renderMeal(){
   v.innerHTML=`<div class="fade-in">
     <div class="eyebrow">食事</div>
     ${nav}
+    ${setup}${goal}
+    <div class="eyebrow">食事を記録</div>
     <div class="mpresets">${presets}</div>
-    ${setup}${goal}${waterCard}
+    ${waterCard}
     <div class="card"><div class="lbl">${isToday?'今日':mealMD(vd)+'（'+mealDow(vd)+'）'}の記録</div><div style="margin-top:11px">${rows}</div></div>
     ${suppCard}
     ${weekCard}
@@ -3654,6 +3666,11 @@ function openManualMeal(){
 }
 
 function render(){
+  document.querySelectorAll('nav button').forEach(b=>{
+    if(b.dataset.tab===tab) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  });
+  document.getElementById('view').dataset.page=tab;
   if(tab!=='meal') hideMealUndo();
   if(tab!=='photos'){ cmpPick=null; phSel=null; }   // 別タブへ移ったら「写真を選ぶモード」は解除
   if(tab==='log') renderLog();
@@ -3797,10 +3814,10 @@ if('serviceWorker' in navigator){
     setInterval(()=>reg.update(), 60*60*1000); }).catch(()=>{}); });
 }
 </script>
-<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=94／分析=coach-stats.js。AIは呼ばない -->
+<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=95／分析=coach-stats.js。AIは呼ばない -->
 <script src="coach-core.js"></script>
-<script src="coach-ui.js?v=94"></script>
-<script src="coach-stats.js"></script>
+<script src="coach-ui.js?v=95"></script>
+<script src="coach-stats.js?v=95"></script>
 <script src="https://toshi5128.github.io/ai-news/hayato-sync.js" defer></script><!-- ハヤトへ記録を渡す（合言葉がある端末だけ） -->
 </body>
 </html>

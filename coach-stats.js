@@ -14,9 +14,9 @@
     const t0 = Date.parse(pts[0].date), t1 = Date.parse(pts[pts.length - 1].date) || t0 + 1; const ts = t1 - t0 || 1;
     const xy = p => [P + (pts.length === 1 ? (W - 2 * P) / 2 : (Date.parse(p.date) - t0) / ts * (W - 2 * P)), H - 18 - (p[key] - lo) / span * (H - 36)];
     const d = pts.map((p, i) => (i ? 'L' : 'M') + xy(p).map(n => n.toFixed(1)).join(',')).join('');
-    return `<svg viewBox="0 0 ${W} ${H}" role="img"><text x="2" y="12" fill="#6f8378" font-size="10">${r1(hi)}${unit}</text><text x="2" y="${H - 20}" fill="#6f8378" font-size="10">${r1(lo)}${unit}</text>
+    return `<svg viewBox="0 0 ${W} ${H}" role="img"><text x="2" y="12" fill="#b0c8bd" font-size="10">${r1(hi)}${unit}</text><text x="2" y="${H - 20}" fill="#b0c8bd" font-size="10">${r1(lo)}${unit}</text>
       <path d="${d}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(p => { const [x, y] = xy(p); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${color}"/>`; }).join('')}
-      <text x="${P}" y="${H - 3}" fill="#6f8378" font-size="10">${pts[0].date.slice(5).replace('-', '/')}</text><text x="${W - P}" y="${H - 3}" fill="#6f8378" font-size="10" text-anchor="end">${pts[pts.length - 1].date.slice(5).replace('-', '/')}</text></svg>`;
+      <text x="${P}" y="${H - 3}" fill="#b0c8bd" font-size="10">${pts[0].date.slice(5).replace('-', '/')}</text><text x="${W - P}" y="${H - 3}" fill="#b0c8bd" font-size="10" text-anchor="end">${pts[pts.length - 1].date.slice(5).replace('-', '/')}</text></svg>`;
   }
   function bars(rows, focus) {
     const mx = Math.max(1, ...rows.map(r => r[1]));
@@ -36,11 +36,15 @@
       const all = C.series(logs, exSel).filter(d => d.date >= from);
       const cond = all.length ? all[all.length - 1].cond : '';
       const s = all.filter(d => d.cond === cond); const mixed = all.length !== s.length;
-      chart = `${mixed ? '<div class="sc-note">フォーム条件・重さの種類が違う記録は、このグラフに入れていません</div>' : ''}
-        <div class="cs-g"><h4>推定1RM（1回だけ挙げられる重さの目安）</h4>${line(s, 'e1', 'kg', '#c9a24b')}</div>
+      const last=s.at(-1);
+      const result=last ? `<div class="ar-numbers">
+        ${[['最高重量',last.topW,'kg'],['最大回数',last.maxR,'回'],['総負荷量',last.vol,'kg'],['推定1RM',last.e1,'kg']].map(([label,value,unit])=>`<div>${label}<b>${r1(value).toLocaleString()}<small> ${unit}</small></b></div>`).join('')}
+        </div><div class="ar-caption">${esc(last.date.replaceAll('-','/'))} の記録${s.length===1?' ・ 同じ条件で2回記録するとグラフを表示':''}</div>` : '';
+      chart = result + `${mixed ? '<div class="sc-note">フォーム条件・重さの種類が違う記録は、このグラフに入れていません</div>' : ''}
+        ${s.length>1?`<div class="cs-g"><h4>推定1RM（1回だけ挙げられる重さの目安）</h4>${line(s, 'e1', 'kg', '#c9a24b')}</div>
         <div class="cs-g"><h4>最高重量</h4>${line(s, 'topW', 'kg', '#f3f5f2')}</div>
         <div class="cs-g"><h4>最大回数</h4>${line(s, 'maxR', '回', '#7fb2ff')}</div>
-        <div class="cs-g"><h4>総負荷量（重さ×回数）</h4>${line(s, 'vol', '', '#3fbf82')}</div>`;
+        <div class="cs-g"><h4>総負荷量（重さ×回数）</h4>${line(s, 'vol', 'kg', '#3fbf82')}</div>` : ''}`;
     }
     // 週ごとの回数
     const wk = {}; for (const d of new Set(inP.map(l => l.date))) { const w = weekStartStr(d); wk[w] = (wk[w] || 0) + 1; }
@@ -57,9 +61,9 @@
     const mon = m => { const ls = logs.filter(l => l.date.slice(0, 7) === m && C.workSets(l).length); return { days: new Set(ls.map(l => l.date)).size, sets: ls.reduce((a, l) => a + C.workSets(l).length, 0), vol: ls.reduce((a, l) => a + C.volume(l, { lt: l.lt || C.loadTypeOf(exMap[l.exId]) }), 0) }; };
     const M = mon(ym), P = mon(pm); const diff = (a, b) => b ? `<span class="${a >= b ? 'cs-up' : 'cs-dn'}">${a >= b ? '+' : ''}${Math.round((a / b - 1) * 100)}%</span>` : '';
     const st = C.stalls(logs, exMap, today);
-    return `<section class="cc-home" id="ccStats"><div class="cc-eyebrow">ATLAS AI PERSONAL COACH ・ 成長の分析</div>
+    return `<section class="cc-home" id="ccStats"><div class="cc-eyebrow">種目別の分析</div>
       <div class="cs-per">${PER.map(([d, l]) => `<button data-per="${d}" class="${per === d ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <select class="cs-sel" id="csEx">${used.map(id => `<option value="${id}"${id === exSel ? ' selected' : ''}>${esc(exMap[id].name)}</option>`).join('')}</select>
+      <select class="cs-sel" id="csEx" aria-label="分析する種目">${used.map(id => `<option value="${id}"${id === exSel ? ' selected' : ''}>${esc(exMap[id].name)}</option>`).join('')}</select>
       ${chart}
       <div class="cs-g"><h4>週ごとのトレーニング回数</h4>${wkRows.length ? bars(wkRows) : '<div class="sc-note">なし</div>'}</div>
       <div class="cs-g"><h4>部位別 1週あたりのセット数（この期間の平均）</h4>${musRows.length ? bars(musRows) : '<div class="sc-note">なし</div>'}</div>

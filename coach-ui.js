@@ -37,6 +37,64 @@
   const JUDGE = { up: ['増量', 'up'], hold: ['維持', 'hold'], review: ['見直し', 'rev'], pain: ['痛み注意', 'rev'], new: ['新規', 'new'], rep: ['回数を伸ばす', 'hold'], plan: ['本人が決定', 'plan'] };
 
   /* ================= HOME（今日タブの一番上） ================= */
+  function peakArt() {
+    return `<svg class="ar-peak" viewBox="0 0 240 105" aria-hidden="true">
+          <defs><linearGradient id="ar-light" x2="0" y2="1"><stop stop-color="#f3d48d"/><stop offset="1" stop-color="#b9853b"/></linearGradient></defs>
+          <circle cx="177" cy="51" r="34" fill="url(#ar-light)"/>
+          <path d="M0 95L44 73 65 78 102 45 118 55 145 22 159 36 167 38 193 64 219 43 240 53V105H0" fill="#356652"/>
+          <path d="M56 91L102 45 98 61 88 66 81 82M86 90L145 22 135 45 124 53 119 68M112 86L158 37 147 57 141 59" fill="#7ba58a"/>
+          <path d="M52 102L107 75 130 62 145 22 159 36 167 38 193 64 209 56 240 78V105H52" fill="#194537"/>
+          <path d="M145 22L159 36 167 38 193 64 163 46 151 43 145 34 136 45Z" fill="#d2d5ae"/>
+          <path d="M0 104L90 82 126 91 168 68 183 73 222 48 240 55V105Z" fill="#102e26"/>
+          <path d="M0 104L90 82 126 91 168 68 183 73 222 48 240 55" fill="none" stroke="#699077"/>
+        </svg>`;
+  }
+  let moreOpen=false, manualOpen=false;
+  function recap(entry) {
+    const ex=exercises.find(x=>x.id===entry.exId);
+    if (!ex || !C.workSets(entry).length) return '';
+    const cfg=C.cfgFor(ex,coach(),logs);
+    if (entry.lt) cfg.lt=entry.lt;
+    const last=C.lastEntry(logs,entry.exId,entry.date,cfg,entry.form||'');
+    const j=C.judge(entry,cfg);
+    const prev=last.same;
+    const comparison=prev ? '前回 '+prev.date.slice(5).replace('-','/')+'　'+C.workSets(prev).map(x=>(x.bw?'自重':fmtW(x.w)+'kg')+'×'+x.r).join('・')
+      : last.other?'前回とは条件が違うため比較なし':'今回が比較の基準です';
+    const target=j.bw?'自重':(cfg.lt==='one'?'片手 ':'')+fmtW(j.w)+'kg';
+    const goal=j.goal && j.goal.length ? j.goal.join('・') : j.r;
+    const plan=j.kind==='pain' || j.kind==='review' ? '' : '次回の目安　'+target+' × '+goal+'回';
+    return `<div class="ar-tip"><div>${esc(comparison)}</div><b>${esc((JUDGE[j.kind]||[''])[0])}</b>　${esc(j.reason.replace(/^前回/,'今回'))}${plan?'<strong>'+esc(plan)+'</strong>':''}</div>`;
+  }
+  function dailyReport(today) {
+    const entries=logs.filter(l=>l.date===today);
+    if (!entries.length) return '';
+    const work=entries.flatMap(l=>l.sets), warm=entries.flatMap(l=>l.warm||[]);
+    const volume=work.reduce((n,x)=>n+setKg(x,today)*x.r,0);
+    const labels=[...new Set(entries.map(l=>exMuscle(l.exId)).filter(Boolean))];
+    const names=[...new Set(entries.map(l=>l.exId))];
+    const title=labels.length===1 ? labels[0]+'の記録' : '今日の記録';
+    return `<section class="ar">
+      <div class="ar-top">
+        ${peakArt()}
+        <div class="ar-kicker">今日のトレーニング</div><h2>${esc(title)}</h2>
+        <div class="ar-state">✓ ${entries.every(l=>l.callImport)?'通話から自動記録':'記録済み'}</div>
+      </div>
+      <div class="ar-metrics">
+        <div>種目<b>${names.length}</b></div>
+        <div>全セット<b>${work.length+warm.length}</b></div>
+        <div>本番の負荷量<b>${volume.toLocaleString('ja-JP')}<small> kg</small></b></div>
+      </div>
+      <div class="ar-break">本番 ${work.length} セット　／　アップ ${warm.length} セット</div>
+      <div class="ar-guide">種目を開くと前回の記録と次の目標が見られます</div>
+      <div class="ar-details">${names.map(id=>{
+        const items=entries.filter(l=>l.exId===id);
+        return `<details><summary>${esc(exName(id))}<span>${items.reduce((n,l)=>n+l.sets.length+(l.warm||[]).length,0)} セット</span></summary>
+          ${items.map(l=>setListHtml(l.sets,l.warm,l.rir)+recap(l)).join('')}</details>`;
+      }).join('')}</div>
+      <div class="ar-links"><button data-cc="record">履歴で訂正</button><button data-cc="analysis">分析を見る ↗</button></div>
+    </section>`;
+  }
+
   function homeCard() {
     const c = coach(), today = todayStr(), a = c.active;
     const ck = c.checkin.date === today ? c.checkin : {};
@@ -46,35 +104,44 @@
     const conds = [[1, '絶好調'], [2, '普通'], [3, '疲れている'], [4, 'かなり疲れている']];
     const times = [[30, '30分'], [45, '45分'], [60, '60分'], [90, '90分'], [0, '制限なし']];
     const sore = ck.sore || [];
-    const brain = brainLine();
+    const brain = brainLine(), report=dailyReport(today);
     const imp = importCard();
     return `<section class="cc-home" id="ccHome">
-      <div class="cc-eyebrow">ATLAS AI PERSONAL COACH</div>
+      ${a ? '' : report}
+      <button class="cc-sync" data-cc="syncinfo">${brain}</button>
       ${callCard()}
       ${imp}
+      ${report && !a ? `<details class="ar-more"${moreOpen?' open':''}><summary>トレーニングを追加<span>＋</span></summary>` : ''}
+      <section class="ar-plan${!report && !a?' ar-first':''}">
+      ${!report && !a ? peakArt() : ''}
+      <div class="cc-eyebrow">${a?'トレーニング中':report?'追加メニュー':'今日のメニュー'}　/　${m.items.length} 種目</div>
       <div class="cc-head"><div><div class="cc-part">${esc(m.part)}<span>の日</span></div><div class="cc-why">${esc(m.why || '')}${m.planId ? (m.planMode === 'targets' ? '・本人が決めた次回目標あり' : '・ChatGPTで決めたメニュー') : ''}</div></div>
         ${a ? `<div class="cc-prog">${done}/${m.items.length}<span>種目</span></div>` : ''}</div>
-      ${a ? '' : `<details class="cc-ck"${(ck.cond || ck.time != null || sore.length) ? ' open' : ''}><summary>今日の体調・時間・筋肉痛（入れなくても始められます）</summary>
+      ${a ? '' : `<details class="cc-ck"${(ck.cond || ck.time != null || sore.length) ? ' open' : ''}><summary>体調・時間・筋肉痛を調整</summary>
         <div class="cc-ckrow"><b>体調</b>${conds.map(([v, l]) => chip('cond', v, l, ck.cond === v)).join('')}</div>
         <div class="cc-ckrow"><b>時間</b>${times.map(([v, l]) => chip('time', v, l, ck.time === v)).join('')}</div>
         <div class="cc-ckrow"><b>筋肉痛</b>${C.PARTS.concat(['腕']).map(p => chip('sore', p, p, sore.includes(p))).join('')}</div>
         <div class="cc-ckrow"><b>部位</b>${C.PARTS.map(p => chip('part', p, p, ck.part === p)).join('')}${ck.part ? chip('part', '', '自動', false) : ''}</div></details>`}
+      <div class="cc-actions">${a
+        ? `<button class="cc-go" data-cc="resume">トレーニングを再開</button><button class="cc-sub" data-cc="finish">終了して保存</button>`
+        : `<button class="cc-go" data-cc="start">トレーニング開始</button>`}</div>
       <ol class="cc-list">${m.items.map(it => {
         const st = a && a.state[it.key || it.order]; const j = JUDGE[it.judge] || ['', ''];
         return `<li class="${st && st.done ? 'done' : ''}" data-cfg="${esc(it.exId || '')}">
           <div class="cc-li-main"><div class="cc-li-name">${esc(it.name)}${it.focus && it.focus.length ? `<i>${esc(it.focus.join('・'))}</i>` : ''}</div>
-          <div class="cc-li-rx">${it.w != null ? `${it.lt === 'one' ? '片手' : ''}${fmtW(it.w)}kg` : '重さを決める'} × ${it.repMin === it.repMax ? it.repMin : it.repMin + '〜' + it.repMax}回 × ${it.sets}セット・休憩${Math.round(it.rest / 60 * 10) / 10}分</div>
+          <div class="cc-li-rx">${it.w != null ? `${it.lt === 'one' ? '片手' : ''}${fmtW(it.w)}kg` : '重さを決める'} × ${it.repMin === it.repMax ? it.repMin : it.repMin + '〜' + it.repMax}回 × ${it.sets}セット<span class="ar-rest">休憩 ${Math.round(it.rest / 60 * 10) / 10}分</span></div>
           ${it.last ? `<div class="cc-li-last">前回 ${esc(it.last.date.slice(5).replace('-', '/'))}：${it.last.sets.map(s => fmtW(s.w) + '×' + s.r).join('・')}</div>` : (it.otherCond ? `<div class="cc-li-last">前回は条件ちがい（比べない）</div>` : '')}</div>
           <span class="cc-badge ${j[1]}">${j[0]}</span></li>`;
       }).join('')}</ol>
-      <div class="cc-actions">${a
-        ? `<button class="cc-go" data-cc="resume">トレーニングを再開</button><button class="cc-sub" data-cc="finish">終了して保存</button>`
-        : `<button class="cc-go" data-cc="start">トレーニング開始</button>`}</div>
-      <div class="cc-sync" data-cc="syncinfo">${brain}</div>
+      </section>
+      ${report && !a ? '</details>' : ''}
+      ${a ? report : ''}
     </section>`;
   }
   function wireHome(root) {
     const el = root.querySelector('#ccHome'); if (!el) return;
+    const more=el.querySelector('.ar-more');
+    if(more) more.ontoggle=()=>{ if(more.isConnected) moreOpen=more.open; };
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-ck],[data-cc],[data-cfg],[data-imp]'); if (!b) return;
       const c = coach(), today = todayStr();
@@ -88,10 +155,12 @@
         persist(); renderLog(true); return;
       }
       if (b.dataset.imp) { runImport1219(b.dataset.imp); return; }
+      if (b.dataset.cc === 'record') { histSelDate=today; calMonth=today.slice(0,7); setTab('history'); document.getElementById('histRecords')?.scrollIntoView({block:'start'}); return; }
+      if (b.dataset.cc === 'analysis') return setTab('stats');
       if (b.dataset.cc === 'start') return startSession();
       if (b.dataset.cc === 'resume') return openTraining();
       if (b.dataset.cc === 'finish') return finishSession();
-      if (b.dataset.cc === 'syncinfo') { setTab('more'); setTimeout(() => { const s = $('#ccSyncCard'); if (s) s.scrollIntoView({ block: 'start' }); }, 50); return; }
+      if (b.dataset.cc === 'syncinfo') { setTab('more'); setTimeout(() => { const s = $('#ccSyncCard'); if (s) { s.parentElement.open=true; s.scrollIntoView({ block: 'start' }); } }, 50); return; }
       if (b.dataset.cfg != null && !c.active) openCfg(b.dataset.cfg);
     });
   }
@@ -583,7 +652,7 @@
     const c=coach(), rows=c.callRows.filter(x=>!c.callResolved[x.id]&&!hasManual(x));
     const latest=logs.filter(l=>l.callImport).map(l=>l.date).sort().at(-1);
     const count=logs.filter(l=>l.callImport && l.date===latest).reduce((n,l)=>n+l.sets.length+(l.warm||[]).length,0);
-    const saved=count ? '<p class="cc-why">通話から自動記録　'+esc(latest)+'・'+count+'セット（アップ含む）<br>訂正は「履歴」で種目をタップ</p>' : '';
+    const saved=count && latest!==todayStr() ? '<p class="cc-why">通話から自動記録　'+esc(latest)+'・'+count+'セット（アップ含む）<br>訂正は「履歴」で種目をタップ</p>' : '';
     if (!rows.length) return saved;
     return saved+'<details class="cc-imp" style="display:block"><summary>通話の未集計分　'+esc(rows.at(-1).date)+' ほか計'+rows.length+'件</summary><p>種目や数値などが不明な分だけ、ここで補えます。</p>'+
       rows.slice().reverse().map(x=>{
@@ -631,6 +700,7 @@
   const ago = iso => { if (!iso) return '—'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'たった今' : m < 60 ? m + '分前' : m < 1440 ? Math.round(m / 60) + '時間前' : Math.round(m / 1440) + '日前'; };
   function brainLine() {
     const b = bst(), pend = b.sig !== curSig();
+    if (!b.okAt && !b.err && !b.sending) return '<span class="dot w"></span>第2の脳との同期を待っています ›';
     if (b.sending) return '<span class="dot s"></span>第2の脳へ送っています…';
     if (b.err && (!b.okAt || b.errAt > b.okAt)) return `<span class="dot e"></span>第2の脳：${esc(b.err)}（${ago(b.errAt)}）${pend ? '・未送信あり' : ''} ›`;
     return `<span class="dot ${pend ? 'w' : 'o'}"></span>第2の脳へ ${b.okAt ? ago(b.okAt) + 'に送信済み' : 'まだ送っていません'}${pend ? '・未送信あり（自動で送ります）' : ''} ›`;
@@ -715,19 +785,35 @@
   /* ================= 今のATLASの画面に差し込む ================= */
   const _renderLog = renderLog;
   renderLog = function (k) {
+    const oldManual=document.querySelector('#view .ar-manual');
+    if(oldManual && !oldManual.querySelector("#cancelEdit")) manualOpen=oldManual.open;
     _renderLog(k);
     try {
       if (workDate !== todayStr()) return;
       const v = document.getElementById('view'); const fi = v.querySelector('.fade-in') || v;
       const old = v.querySelector('#ccHome'); if (old) old.remove();
       fi.insertAdjacentHTML('afterbegin', homeCard()); wireHome(v);
+      const bar=fi.querySelector('.datebar'), end=fi.querySelector('#todayList');
+      if(bar && end && bar.parentNode===fi && end.parentNode===fi && fi.querySelector('#ccHome') && !wkActiveNow()) {
+        const box=document.createElement('details');
+        box.className='ar-more ar-manual';
+        box.innerHTML='<summary>手入力・日付の変更<span>＋</span></summary>';
+        box.open=!!(manualOpen || editId || wkActiveNow());
+        box.ontoggle=()=>{ if(box.isConnected && !editId && !wkActiveNow()) manualOpen=box.open; };
+        bar.before(box);
+        while(box.nextSibling) {
+          const node=box.nextSibling;
+          box.append(node);
+          if(node===end) break;
+        }
+      }
       v.querySelector('#ccHome')?.addEventListener('click',reviewCall);
     } catch (e) { console.warn('[coach] home', e); }
   };
   const _renderMore = renderMore;
   renderMore = function () {
     _renderMore();
-    try { const v = document.getElementById('view'); const fi = v.querySelector('.fade-in') || v; fi.insertAdjacentHTML('afterbegin', syncCard()); wireSync(); } catch (e) { console.warn('[coach] sync', e); }
+    try { const v = document.getElementById('view'); const fi = v.querySelector('.fade-in') || v; fi.insertAdjacentHTML('afterbegin', `<details class="ar-more ar-settings"${bst().err?' open':''}><summary>同期・メニューの取り込み<span>＋</span></summary>${syncCard()}</details>`); wireSync(); } catch (e) { console.warn('[coach] sync', e); }
   };
   if (typeof renderStats === 'function') {
     const _renderStats = renderStats;
