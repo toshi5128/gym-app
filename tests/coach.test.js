@@ -153,3 +153,15 @@ describe('週の量・停滞', () => {
     expect(s.map(x => x.exId)).toContain('lat')
   })
 })
+
+describe('脚の種目表示', () => {
+  it('ブルガリアンスクワットを肩のリアと判定しない', () => {
+    const targets = C.targetsOf('ブルガリアンスクワット', '脚')
+    expect(targets).toContain('大腿四頭筋')
+    expect(targets).not.toContain('三角筋後部')
+  })
+  it('ワンハンドレッグプレスは片手ダンベルでなくマシン表示', () => {
+    expect(C.loadTypeOf({ name: 'ワンハンドレッグプレス', muscle: '脚' })).toBe('machine')
+    expect(C.uniOf({ name: 'ワンハンドレッグプレス', muscle: '脚' })).toBe(true)
+  })
+})

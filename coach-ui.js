@@ -14,11 +14,13 @@
   const nowIso = () => new Date().toISOString();
   const LT = C.LOAD_TYPES;
   const VIB_END = [400, 150, 400, 150, 700];
+  let cameraStream = null, cameraFrame = 0;
 
   /* ---------- コーチの置き場所（settings.coach） ---------- */
   function coach() {
     const c = settings.coach || (settings.coach = {});
     c.v = 1; c.cfg = c.cfg || {}; c.plans = c.plans || []; c.policies = c.policies || []; c.sessions = c.sessions || [];
+    c.videoCandidates = c.videoCandidates || []; c.imported = c.imported || {};
     c.focus = (c.focus && c.focus.length) ? c.focus : C.DEFAULT_FOCUS.slice();
     c.profile = Object.assign({ height: 177, birth: '1993-01-28' }, c.profile || {});
     c.checkin = c.checkin || {};
@@ -244,7 +246,54 @@
     d.addEventListener('click', onTrClick);
   }
   function openTraining() { ensureShell(); $('#coachTr').classList.add('show'); document.body.classList.add('ct-open'); acquireWakeSafe(); const a = coach().active; if (a && a.restEndsAt) runTick(); paint(); }
-  function closeTraining() { const d = $('#coachTr'); if (d) d.classList.remove('show'); document.body.classList.remove('ct-open'); }
+  function closeTraining() { stopLocalCamera(); const d = $('#coachTr'); if (d) d.classList.remove('show'); document.body.classList.remove('ct-open'); }
+
+  // 本人が押した時だけ端末内で映像の動きを測る試験口。画像・動画は保存も送信もしない。
+  function stopLocalCamera() {
+    cancelAnimationFrame(cameraFrame); cameraFrame = 0;
+    if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null;
+    const box = $('#ctCamera'); if (box) box.remove();
+  }
+  async function startLocalCamera() {
+    if (cameraStream) return stopLocalCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('この端末ではカメラを使えません');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      cameraStream = stream;
+      const box = document.createElement('div'); box.id = 'ctCamera';
+      box.style.cssText = 'position:fixed;z-index:10000;inset:10% 4%;background:#0e2c22;color:white;padding:16px;border-radius:18px;display:flex;flex-direction:column;gap:12px';
+      box.innerHTML = '<div>端末内カメラ試験・動きの検出だけ（回数や重さは未確定）</div><video autoplay playsinline muted style="max-width:100%;max-height:60%;object-fit:contain"></video><div id="ctCameraMotion">準備中</div><button type="button">カメラを止める</button>';
+      document.body.appendChild(box); box.querySelector('button').onclick = stopLocalCamera;
+      const video = box.querySelector('video'); video.srcObject = stream;
+      const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 24;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      let previous = null, moving = false, bursts = 0, lastMove = 0;
+      const sample = () => {
+        if (!cameraStream || document.visibilityState === 'hidden') return stopLocalCamera();
+        if (video.readyState >= 2) {
+          ctx.drawImage(video, 0, 0, 32, 24);
+          const pixels = ctx.getImageData(0, 0, 32, 24).data;
+          const gray = new Uint8Array(32 * 24);
+          for (let i = 0; i < gray.length; i++) gray[i] = (pixels[i * 4] + pixels[i * 4 + 1] + pixels[i * 4 + 2]) / 3;
+          if (previous) {
+            let change = 0;
+            for (let i = 0; i < gray.length; i++) change += Math.abs(gray[i] - previous[i]);
+            change /= gray.length;
+            const at = Date.now();
+            if (change > 12) { if (!moving && at - lastMove > 300) bursts++; moving = true; lastMove = at; }
+            else if (at - lastMove > 500) moving = false;
+            $('#ctCameraMotion').textContent = `動き候補 ${bursts}回・確定の記録には使いません`;
+          }
+          previous = gray;
+        }
+        cameraFrame = requestAnimationFrame(sample);
+      };
+      sample();
+    } catch (e) { stopLocalCamera(); toast('カメラを開始できませんでした'); }
+  }
+  window.addEventListener('pagehide', stopLocalCamera);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopLocalCamera(); });
 
   function paint() {
     const d = $('#coachTr'); if (!d || !d.classList.contains('show')) return;
@@ -263,7 +312,7 @@
     const small = [1, 2, 3, 4, 5, 16, 17, 18, 20, 25];
     const sideLbl = st.side ? (lastSide === 'L' ? '右' : '左') : '';
     d.innerHTML = `
-      <div class="ct-top"><button data-a="min" aria-label="小さくする">‹ 戻る</button><div class="ct-top-m">${esc(a.menu.part)}・${elapsed}分・${a.idx + 1}/${its.length}種目</div><button data-a="mic" class="ct-mic${hasSpeech() ? '' : ' off'}" aria-label="音声で記録">声</button></div>
+      <div class="ct-top"><button data-a="min" aria-label="小さくする">‹ 戻る</button><div class="ct-top-m">${esc(a.menu.part)}・${elapsed}分・${a.idx + 1}/${its.length}種目</div><button data-a="camera" aria-label="端末内カメラ試験">映像試験</button><button data-a="mic" class="ct-mic${hasSpeech() ? '' : ' off'}" aria-label="音声で記録">声</button></div>
       ${resting ? `<div class="ct-rest"><div class="ct-rest-bar" id="ctRestBar"></div><div class="ct-rest-t" id="ctRestT">${mmss(a.restEndsAt - Date.now())}</div><div class="ct-rest-b"><button data-a="r15">+15秒</button><button data-a="r30">+30秒</button><button data-a="rskip">スキップ</button></div></div>` : ''}
       <div class="ct-ex">
         <div class="ct-name">${esc(it.name)}</div>
@@ -334,6 +383,7 @@
     else if (k === 'early') return finishSession(true);
     else if (k === 'end') return finishSession(false);
     else if (k === 'mic') return listen();
+    else if (k === 'camera') return startLocalCamera();
     persist(); paint();
   }
   /* 下からの小さな入力（prompt を使わない＝画面が止まらない） */
@@ -473,6 +523,17 @@
       const url = await hayatoUrl(false); if (!url) return;
       const r = await fetch(url + '/api/life/atlas', { headers: { 'X-Key': key } }); if (!r.ok) return;
       const j = await r.json(); setBst({ pc: j, pcAt: nowIso() });
+      if (Array.isArray(j.videoCandidates)) {
+        const c = coach(); let changed = false;
+        for (const item of j.videoCandidates) {
+          if (!item || !item.id || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || !Array.isArray(item.items)) continue;
+          const old = c.videoCandidates.find(x => x.id === item.id);
+          if (!old) { c.videoCandidates.push(item); changed = true; }
+          else if (!old.confirmed && item.confirmed) { old.confirmed = true; changed = true; }
+          if (item.confirmed && !c.imported[item.id]) { applyVideoCandidate(item); changed = true; }
+        }
+        if (changed) { c.videoCandidates = c.videoCandidates.slice(-20); persist(); if (tab === 'log') renderLog(true); }
+      }
       if (Array.isArray(j.plans) && j.plans.length) {
         const c = coach(); let n = 0;
         for (const p of j.plans) if (p && p.id && !c.plans.some(x => x.id === p.id)) { c.plans.push(Object.assign({ used: false }, p)); n++; }
@@ -481,6 +542,38 @@
       }
     } catch (e) { }
     refreshBrainUi();
+  }
+  function applyVideoCandidate(candidate) {
+    const c = coach();
+    if (c.imported[candidate.id]) return;
+    for (const item of candidate.items) {
+      if (!item || !item.name || !Array.isArray(item.sets) || !Array.isArray(item.warm)) continue;
+      const valid = a => a.filter(s => Number.isFinite(+s.w) && +s.w >= 0 && Number.isInteger(+s.r) && +s.r > 0)
+        .map(s => ({ w: +s.w, r: +s.r }));
+      const sets = valid(item.sets), warm = valid(item.warm);
+      if (!sets.length && !warm.length) {
+        if (item.unknown) {
+          const day = dayInfo[candidate.date] || (dayInfo[candidate.date] = {});
+          const line = `${item.name}を実施（重量・回数・セット数は未確認、ChatGPTで本人が発言）`;
+          if (!String(day.memo || '').includes(item.name)) day.memo = (day.memo ? day.memo + '\n' : '') + line;
+        }
+        continue;
+      }
+      // The same day's existing entry wins, including a hand edit or earlier import.
+      if (logs.some(l => l.date === candidate.date && (exercises.find(e => e.id === l.exId) || {}).name === item.name)) continue;
+      const muscle = /カール|エクステンション|アブダクター|スクワット|レッグ/.test(item.name) ? '脚' : '肩';
+      const exId = ensureEx(item.name, muscle);
+      logs.push({ id: uid(), date: candidate.date, exId, sets, warm, sid: candidate.id,
+        at: candidate.at, lt: C.loadTypeOf({ name: item.name, muscle }), note: 'ChatGPT会話の実績表を本人が確認' });
+    }
+    c.imported[candidate.id] = nowIso();
+  }
+  function videoCandidateCard() {
+    const c = coach(); const list = c.videoCandidates.filter(x => !x.confirmed && !c.imported[x.id]);
+    if (!list.length) return '';
+    const x = list[list.length - 1];
+    const detail = x.items.map(it => `${it.name} ${it.warm.length}アップ・${it.sets.length}本番`).join('／');
+    return `<div class="cc-imp" id="ccVideo"><div><b>${esc(x.date)}の通話記録候補</b><br><small>${esc(detail)}。通話中の数え上げで、本人の実測は未確認です。確認するまでは成長の計算に入れません。</small></div><div class="cc-imp-b"><button data-video="${esc(x.id)}" class="gold">内容を確認して記録</button></div></div>`;
   }
   window.addEventListener('online', () => sendBrain('online'));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && bst().sig !== curSig()) sendBrain('close'); });
@@ -578,7 +671,15 @@
       if (workDate !== todayStr()) return;
       const v = document.getElementById('view'); const fi = v.querySelector('.fade-in') || v;
       const old = v.querySelector('#ccHome'); if (old) old.remove();
-      fi.insertAdjacentHTML('afterbegin', homeCard()); wireHome(v);
+      fi.insertAdjacentHTML('afterbegin', homeCard() + videoCandidateCard()); wireHome(v);
+      const video = v.querySelector('[data-video]');
+      if (video) video.addEventListener('click', () => {
+        const c = coach(), x = c.videoCandidates.find(y => y.id === video.dataset.video); if (!x) return;
+        const detail = x.items.map(it => `${it.name}: ` +
+          [...it.warm.map(s => `アップ${fmtW(s.w)}kg×${s.r}`), ...it.sets.map(s => `${fmtW(s.w)}kg×${s.r}`)].join('・')).join('\n');
+        if (!confirm(`${x.date}の通話記録候補\n${detail}\n\n実際の記録と一致しますか？ 一致する場合だけ保存します。`)) return;
+        x.confirmed = true; applyVideoCandidate(x); persist(); renderLog(true);
+      });
     } catch (e) { console.warn('[coach] home', e); }
   };
   const _renderMore = renderMore;
