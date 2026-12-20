@@ -312,6 +312,16 @@
       if (ck.time === 30) sets = Math.min(sets, 3);
       const sore = (ck.sore || []).map(s => PART_MUSCLE[s] || s);
       if (sore.includes(PART_MUSCLE[ex.muscle] || ex.muscle) && kind === 'up') { kind = 'hold'; w = j.w != null ? r2(j.w - cfg.inc) : w; reason = 'この部位に筋肉痛 → 増量しない'; }
+      // 自動メニューだけを補正。手動で採用した重量と痛みの判断を優先する。
+      if (!plan && le.same && kind !== 'pain') {
+        if (kind === 'review' && j.alt > 0 && j.alt < w) {
+          reason='前回は下限未満のセットが多め。調整候補 '+j.alt+'kg（変更は任意）';
+        }
+        if (dayDiff(le.same.date,today)>28 && cfg.lt!=='bw') {
+          kind='review'; w=null;
+          reason='前回から4週間以上。今日の重量を選択'+(j.alt>0?'（前回の調整候補 '+j.alt+'kg）':'');
+        }
+      }
       return {
         order: i + 1, exId: ex.id, name: ex.name, muscle: ex.muscle, kind: cfg.kind, lt: cfg.lt, uni: cfg.uni, inc: cfg.inc,
         sets, w, r: j.r, repMin: cfg.repMin, repMax: cfg.repMax, rest: cfg.rest, form: cfg.form, tempo: cfg.tempo, cue: cfg.cue || (p.plan && p.plan.note) || '',
@@ -391,7 +401,18 @@
     };
   }
 
-  const API = { PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
+  function sessionReview(logs,exercises,coach,date) {
+    const map=new Map(exercises.map(e=>[e.id,e]));
+    return logs.filter(l=>l.date===date && workSets(l).length && map.has(l.exId)).map(l=>{
+      const ex=map.get(l.exId), cfg=cfgFor(ex,coach,logs);
+      if(l.lt)cfg.lt=l.lt;
+      const j=judge(l,cfg), before=lastEntry(logs,l.exId,date,cfg,l.form||'').same;
+      return {name:ex.name,sets:workSets(l).length,volume:volume(l,cfg),before:before?.date,
+        delta:before && workSets(l).length===workSets(before).length ? r2(volume(l,cfg)-volume(before,cfg)) : null,
+        kind:j.kind,assessment:j.reason.replace(/^前回/,'今回')};
+    });
+  }
+  const API = { sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.COACH = API;
 })(typeof window !== 'undefined' ? window : globalThis);

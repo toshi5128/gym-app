@@ -1,15 +1,16 @@
 /* ATLAS service worker
    HTMLは「ネットワーク優先」（常に最新を取得、オフライン時のみキャッシュ）、
    アイコン等の静的アセットは「キャッシュ優先」。更新したら CACHE のバージョンを上げる。 */
-const CACHE = 'atlas-v95';
+const CACHE = 'atlas-v96';
 const ASSETS = [
   './',
   './index.html',
   './keiryo-calc.js',
-  './coach-core.js',
-  './coach-ui.js?v=95',
-  './coach-stats.js?v=95',
-  './coach.css?v=95',
+  './coach-core.js?v=96',
+  './insights.js?v=96',
+  './coach-ui.js?v=96',
+  './coach-stats.js?v=96',
+  './coach.css?v=96',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -21,7 +22,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("atlas-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -30,6 +31,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
   const isHTML = req.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('/') || url.pathname.endsWith('index.html');
 
   if (isHTML) {

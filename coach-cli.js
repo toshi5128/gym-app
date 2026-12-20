@@ -22,6 +22,7 @@ function todayJST() { const t = new Date(Date.now() + 9 * 3600e3); return t.toIS
 if (cmd === 'summary') {
   const d = readData(file); const today = arg || todayJST();
   const out = C.summary({ logs: d.logs, exercises: d.exercises, coach: d.coach, routines: d.routines || d.coach.rt, date: today, nextDate: C.addDays(today, d.logs.some(l => l.date === today) ? 1 : 0) });
+  out.review=out.lastSession ? C.sessionReview(d.logs,d.exercises,d.coach,out.lastSession.date) : [];
   out.source = d.source; out.at = d.at;
   const bw = (d.bw || []).filter(b => b && b.kg).sort((a, b) => a.date.localeCompare(b.date));
   out.body = { bw: bw.slice(-1)[0] || null, bwCount: bw.length, meas: (d.meas || []).slice(-12), height: (d.coach.profile || {}).height || null };

@@ -40,7 +40,7 @@ def route(r):
         return r.fulfill(status=200, body=json.dumps({"message": FAKE}) + "\n")
     if u.startswith(FAKE + "/api/life/atlas"):
         return r.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
-                         body=json.dumps({"ok": True, "summaryAt": "2026-12-19T22:00:00+09:00", "lastDate": "2026-12-19", "plans": [{"id": "PTEST1", "date": None, "part": "背中", "items": [{"name": "ラットプルダウン", "w": 66, "repMin": 8, "repMax": 10, "sets": 3}], "source": "ChatGPT（テスト）", "decidedAt": "2026-12-19T22:00:00+09:00"}], "policies": [{"text": "背中を優先（テスト）"}]}))
+                         body=json.dumps({"ok": True, "videoCandidates": [], "summaryAt": "2026-12-19T22:00:00+09:00", "lastDate": "2026-12-19", "plans": [{"id": "PTEST1", "date": None, "part": "背中", "items": [{"name": "ラットプルダウン", "w": 66, "repMin": 8, "repMax": 10, "sets": 3}], "source": "ChatGPT（テスト）", "decidedAt": "2026-12-19T22:00:00+09:00"}], "policies": [{"text": "背中を優先（テスト）"}]}))
     if u.startswith(FAKE + "/api/life"):
         calls["n"] += 1
         if r.request.method == "OPTIONS":
@@ -135,7 +135,7 @@ with sync_playwright() as p:
         ok(f"[{tag}] ChatGPTで決めたメニューを受け取る", pg.evaluate("settings.coach.plans.some(p=>p.id==='PTEST1')"))
         pg.evaluate("setTab('stats')"); pg.wait_for_selector("#ccStats"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(OUT / f"{tag}_6_stats.png"), full_page=False)
-        pg.evaluate("setTab('more')"); pg.wait_for_selector("#ccSyncCard"); pg.wait_for_timeout(1200)
+        pg.evaluate("setTab('more')"); pg.locator(".ar-settings").evaluate("(el)=>el.open=true"); pg.wait_for_selector("#ccSyncCard"); pg.wait_for_timeout(1200)
         pg.screenshot(path=str(OUT / f"{tag}_7_sync.png"), full_page=False)
         pg.evaluate("setTab('photos')"); pg.wait_for_timeout(800); ok(f"[{tag}] 写真に「横」がある", "横" in pg.inner_text("#view"))
         pg.evaluate("setTab('history')"); pg.wait_for_timeout(500); pg.evaluate("setTab('meal')"); pg.wait_for_timeout(500); pg.evaluate("setTab('pl')"); pg.wait_for_timeout(500)

@@ -1017,7 +1017,7 @@
   :root[data-theme="light"] .auth-spin{border-color:rgba(255,255,255,.5); border-top-color:#fff;}
   @keyframes authspin{to{transform:rotate(360deg);}}
 </style>
-<link rel="stylesheet" href="coach.css?v=95">
+<link rel="stylesheet" href="coach.css?v=96">
 </head>
 <body>
 <header>
@@ -1025,6 +1025,7 @@
     <div class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6v12M3.5 8.5v7M17.5 6v12M20.5 8.5v7M6.5 12h11"/></svg></div>
     <div><div class="t">ATLAS</div><div class="sub">AI PERSONAL COACH <span id="hdrVer"></span></div></div>
     <div class="date"><div class="d" id="hdrDate"></div><div class="w" id="hdrWeek"></div></div>
+  <details id="v6Menu"><summary aria-label="その他のメニュー">•••</summary><div><button data-extra="pl">PL・5/3/1</button><button data-extra="more">設定</button></div></details>
   </div>
   <div class="wkbar" id="wkbar">
     <span class="wk-dot"></span><span class="wkb-lab">トレ中</span>
@@ -1091,7 +1092,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v95';
+const APP_VER='atlas-v96';
 
 /* ============ アイコン ============ */
 const IC={
@@ -1667,8 +1668,12 @@ function openExPicker(){
 })();
 
 /* ============ ナビ ============ */
-const TABS=[['log','今日',IC.today],['meal','食事',IC.meal],['history','履歴',IC.history],['stats','分析',IC.stats],['pl','PL',IC.pl],['photos','変化',IC.photos],['more','設定',IC.more]];
+const TABS=[['log','今日',IC.today],['meal','食事',IC.meal],['history','履歴',IC.history],['stats','分析',IC.stats],['photos','変化',IC.photos]];
 let tab='log';
+const extraMenu=document.getElementById('v6Menu');
+extraMenu.querySelectorAll('[data-extra]').forEach(b=>b.onclick=()=>{extraMenu.open=false;setTab(b.dataset.extra);});
+document.addEventListener('click',e=>{if(!extraMenu.contains(e.target))extraMenu.open=false;});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')extraMenu.open=false;});
 document.getElementById('nav').innerHTML=TABS.map(([id,label,ic])=>`<button data-tab="${id}" class="${id==='log'?'active':''}">${ic}${label}</button>`).join('');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 function openManualLog(){
@@ -2448,7 +2453,7 @@ function renderPhotos(){
   v.innerHTML=`<div class="fade-in">
     <div class="eyebrow">ビフォー → アフター</div>
     ${poseTabs}
-    <div class="card">${poseGuide}${cmpHtml}</div>
+    <div class="card">${poseGuide}${cmpHtml}${window.AtlasInsights?.photos(parr.find(p=>p.id===cmpUsed.a),parr.find(p=>p.id===cmpUsed.b))||''}</div>
     <div class="row" style="justify-content:space-between;align-items:center;margin:18px 4px 10px">
       <div class="eyebrow" style="margin:0" id="phAllTop">「${PO.n}」の写真</div>
       ${parr.length?`<button class="btn ghost sm" id="phSelBtn" style="width:auto;padding:0 14px">${phSel?'やめる':'選んで削除'}</button>`:''}
@@ -2466,6 +2471,8 @@ function renderPhotos(){
   // 向き・部位の切替（比較の選択は部位ごとに覚えておく）
   v.querySelectorAll('[data-pose]').forEach(c=>c.onclick=()=>{ phPose=c.dataset.pose; cmpPick=null; phSel=null; renderPhotos();
     const t=document.querySelector('#view .fade-in'); if(t)t.scrollIntoView({behavior:'smooth',block:'start'}); });
+  const slider=v.querySelector('.v6-compare input');
+  if(slider) slider.oninput=()=>v.querySelector('.v6-blend').style.setProperty('--cut',slider.value+'%');
   const ca=document.getElementById('cmpAsel'); if(ca)ca.onchange=e=>{ S.a=+e.target.value; renderPhotos(); };
   const cb=document.getElementById('cmpBsel'); if(cb)cb.onchange=e=>{ S.b=+e.target.value; renderPhotos(); };
   v.querySelectorAll('[data-pdays]').forEach(c=>c.onclick=()=>{ const d=+c.dataset.pdays; cmpPick=null; S.b=parr.length-1; S.a=(d===0?0:cmpFindAgo(d)); renderPhotos(); });
@@ -3814,10 +3821,11 @@ if('serviceWorker' in navigator){
     setInterval(()=>reg.update(), 60*60*1000); }).catch(()=>{}); });
 }
 </script>
-<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=95／分析=coach-stats.js。AIは呼ばない -->
-<script src="coach-core.js"></script>
-<script src="coach-ui.js?v=95"></script>
-<script src="coach-stats.js?v=95"></script>
-<script src="https://toshi5128.github.io/ai-news/hayato-sync.js" defer></script><!-- ハヤトへ記録を渡す（合言葉がある端末だけ） -->
+<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=96／分析=coach-stats.js。AIは呼ばない -->
+<script src="coach-core.js?v=96"></script>
+<script src="insights.js?v=96"></script>
+<script src="coach-ui.js?v=96"></script>
+<script src="coach-stats.js?v=96"></script>
+<!-- ATLASのもも同期はcoach-ui.jsに一本化 -->
 </body>
 </html>

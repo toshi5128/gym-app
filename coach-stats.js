@@ -76,7 +76,11 @@
   }
   window.COACH_STATS = function (v) {
     const fi = v.querySelector('.fade-in') || v; const old = v.querySelector('#ccStats'); if (old) old.remove();
-    fi.insertAdjacentHTML('afterbegin', html());
+    if(window.AtlasInsights && !fi.querySelector('.v6-week')) {
+      fi.insertAdjacentHTML('afterbegin', AtlasInsights.report(todayStr())+AtlasInsights.recovery(todayStr()));
+    }
+    const map=fi.querySelector('.v6-map');
+    if(map)map.insertAdjacentHTML('afterend',html());else fi.insertAdjacentHTML('afterbegin', html());
     const el = v.querySelector('#ccStats');
     el.addEventListener('click', e => { const b = e.target.closest('[data-per]'); if (!b) return; per = +b.dataset.per; window.COACH_STATS(v); });
     el.querySelector('#csEx').addEventListener('change', e => { exSel = e.target.value; window.COACH_STATS(v); });

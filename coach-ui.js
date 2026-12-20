@@ -91,6 +91,7 @@
         return `<details><summary>${esc(exName(id))}<span>${items.reduce((n,l)=>n+l.sets.length+(l.warm||[]).length,0)} セット</span></summary>
           ${items.map(l=>setListHtml(l.sets,l.warm,l.rir)+recap(l)).join('')}</details>`;
       }).join('')}</div>
+      ${window.AtlasInsights?.review(today)||''}
       <div class="ar-links"><button data-cc="record">履歴で訂正</button><button data-cc="analysis">分析を見る ↗</button></div>
     </section>`;
   }
@@ -130,12 +131,13 @@
         return `<li class="${st && st.done ? 'done' : ''}" data-cfg="${esc(it.exId || '')}">
           <div class="cc-li-main"><div class="cc-li-name">${esc(it.name)}${it.focus && it.focus.length ? `<i>${esc(it.focus.join('・'))}</i>` : ''}</div>
           <div class="cc-li-rx">${it.w != null ? `${it.lt === 'one' ? '片手' : ''}${fmtW(it.w)}kg` : '重さを決める'} × ${it.repMin === it.repMax ? it.repMin : it.repMin + '〜' + it.repMax}回 × ${it.sets}セット<span class="ar-rest">休憩 ${Math.round(it.rest / 60 * 10) / 10}分</span></div>
-          ${it.last ? `<div class="cc-li-last">前回 ${esc(it.last.date.slice(5).replace('-', '/'))}：${it.last.sets.map(s => fmtW(s.w) + '×' + s.r).join('・')}</div>` : (it.otherCond ? `<div class="cc-li-last">前回は条件ちがい（比べない）</div>` : '')}</div>
+          ${it.last ? `<div class="cc-li-last">前回 ${esc(it.last.date.slice(5).replace('-', '/'))}：${it.last.sets.map(s => fmtW(s.w) + '×' + s.r).join('・')}</div>` : (it.otherCond ? `<div class="cc-li-last">前回は条件ちがい（比べない）</div>` : '')}${it.reason?`<div class="v6-reason">${esc(it.reason)}</div>`:''}</div>
           <span class="cc-badge ${j[1]}">${j[0]}</span></li>`;
       }).join('')}</ol>
       </section>
       ${report && !a ? '</details>' : ''}
       ${a ? report : ''}
+      ${!a && window.AtlasInsights ? (report ? AtlasInsights.outlook(menuFor(C.addDays(today,1),{})) : AtlasInsights.recent(today)) : ''}
     </section>`;
   }
   function wireHome(root) {
@@ -160,13 +162,15 @@
       if (b.dataset.cc === 'start') return startSession();
       if (b.dataset.cc === 'resume') return openTraining();
       if (b.dataset.cc === 'finish') return finishSession();
-      if (b.dataset.cc === 'syncinfo') { setTab('more'); setTimeout(() => { const s = $('#ccSyncCard'); if (s) { s.parentElement.open=true; s.scrollIntoView({ block: 'start' }); } }, 50); return; }
+      if (b.dataset.cc === 'syncinfo') { if(authBlocked() || !keyOf()) return sheetKey(); setTab('more'); setTimeout(() => { const s = $('#ccSyncCard'); if (s) { s.parentElement.open=true; s.scrollIntoView({ block: 'start' }); } }, 50); return; }
       if (b.dataset.cfg != null && !c.active) openCfg(b.dataset.cfg);
     });
   }
   // 当日の部位の選択（自動の代わり）を buildMenu に渡す
   const _menuFor = menuFor;
-  menuFor = function (date, ck) { const c = coach(); ck = ck || (c.checkin.date === date ? c.checkin : {}); return ck.part ? C.buildMenu({ logs, exercises, routines, coach: c, date, checkin: ck, part: ck.part }) : _menuFor(date, ck); };
+  menuFor = function (date, ck) { const c = coach(); ck = ck || (c.checkin.date === date ? c.checkin : {}); const menu=ck.part ? C.buildMenu({ logs, exercises, routines, coach: c, date, checkin: ck, part: ck.part }) : _menuFor(date, ck);
+    return menu;
+  };
 
   /* ================= トレーニングの区切り（セッション） ================= */
   function startSession() {
@@ -204,7 +208,9 @@
 
   function recordSet(reps) {
     const a = coach().active, it = cur(); if (!a || !it) return;
-    const st = stOf(it); const w = st.w == null ? 0 : +st.w;
+    const st = stOf(it);
+    if (st.w == null && st.lt !== 'bw') {toast('重量を選択してから回数を記録してください'); return;}
+    const w = st.w == null ? 0 : +st.w;
     const l = entryFor(it, true);
     const now = nowIso();
     const s = { w, r: reps, t: now };
@@ -392,7 +398,7 @@
       <div class="ct-setno">${a.warm ? 'ウォームアップ' : `セット ${setNo}<small> / ${st.sets}</small>`}${sideLbl ? `<em>${sideLbl}</em>` : ''}</div>
       <div class="ct-w">
         <button class="ct-pm" data-a="wm">−</button>
-        <div class="ct-wv" data-a="wedit"><b>${fmtW(st.w)}</b><span>kg</span><small data-a="lt">${LT[st.lt] || ''}</small></div>
+        <div class="ct-wv" data-a="wedit"><b>${st.w==null&&st.lt!=='bw'?'入力':fmtW(st.w)}</b><span>kg</span><small data-a="lt">${LT[st.lt] || ''}</small></div>
         <button class="ct-pm" data-a="wp">＋</button>
       </div>
       <div class="ct-tgt">目標 <b>${it.repMin === it.repMax ? it.repMin : it.repMin + '〜' + it.repMax}回</b>${prevSame ? `　前回このセット ${fmtW(prevSame.w)}kg×${prevSame.r}` : ''}</div>
@@ -549,7 +555,7 @@
   function setBst(p) { const s = Object.assign(bst(), p); LS.set('atlas_brain', JSON.stringify(s)); return s; }
   async function hayatoUrl(force) {
     const c = LS.get('hayato_url_cache'), at = +LS.get('hayato_url_at') || 0;
-    if (!force && c && Date.now() - at < 30 * 60 * 1000) return c;
+    if (!force && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(c) && Date.now() - at < 30 * 60 * 1000) return c;
     const t = await (await fetch(`https://ntfy.sh/${TOPIC}/json?poll=1&since=24h`)).text();
     const urls = t.trim().split('\n').map(l => { try { return JSON.parse(l).message; } catch (e) { return ''; } }).filter(u => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u || ''));
     const u = urls[urls.length - 1] || ''; if (u) { LS.set('hayato_url_cache', u); LS.set('hayato_url_at', String(Date.now())); }
@@ -557,43 +563,112 @@
   }
   const keyOf = () => String(LS.get('hayato_key') || '').normalize('NFKC').replace(/\s+/g, '');
   let brainTimer = null, brainBusy = false, brainTry = 0;
+  const authBlocked=()=>LS.get('hayato_key_bad')==='1';
+  function authFailure() {
+    clearTimeout(brainTimer);
+    LS.set('hayato_key_bad','1');
+    setBst({err:'この端末の合言葉を確認してください',errAt:nowIso(),sending:''});
+    refreshBrainUi();
+  }
+  async function checkPC(url,key) {
+    const r=await fetch(url+'/api/life/atlas',{headers:{'X-Key':key},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(14000)});
+    if(!r.ok) return {status:r.status};
+    const data=await r.json();
+    if(data.ok!==true || !Array.isArray(data.videoCandidates)) throw Error('invalid reply');
+    return {status:200,data};
+  }
+  function lagging(pc) {
+    const count=logs.reduce((n,l)=>n+l.sets.length+(l.warm||[]).length,0);
+    const newest=logs.reduce((day,l)=>l.date>day?l.date:day,'');
+    const pending=(pc.videoCandidates||[]).filter(x=>!x.unknown && x.r && x.warm!=null);
+    const missing=pc.sets-count-pending.length;
+    return pc.lastDate && (missing>30 || (missing>0 && newest<pc.lastDate && !pending.some(x=>x.date===pc.lastDate)));
+  }
+  function syncError(err) {
+    setBst({err,errAt:nowIso(),sending:''}); refreshBrainUi();
+  }
+  async function verifyKey(host,button) {
+    const input=host.querySelector('#kIn'), msg=host.querySelector('[role=status]');
+    const v=input.value.normalize('NFKC').replace(/\s+/g,'');
+    if(!/^[\x21-\x7e]+$/.test(v)) {msg.textContent='半角で入力してください';return;}
+    const account=_cloudUser, old=keyOf();
+    button.disabled=true; input.disabled=true; msg.textContent='ももに確認しています…';
+    try {
+      const url=await hayatoUrl(true);
+      if(!url) throw Error();
+      const {status,data}=await checkPC(url,v);
+      if(!host.isConnected || account!==_cloudUser || old!==keyOf()) return;
+      if(!data) {
+        msg.textContent=status===401?'合言葉が違います。保存していません。':status===429?'しばらく待ってから確認してください。':'ももに接続できません。保存していません。';
+        return;
+      }
+      LS.set('hayato_key',v);
+      if (keyOf()!==v) throw Error();
+      LS.set('hayato_key_bad',''); brainTry=0;
+      setBst({pc:data,pcAt:nowIso(),err:'',sig:'',sending:''});
+      host.remove(); toast('合言葉を確認しました');
+      await pullBrain(); sendBrain('manual');
+    } catch {msg.textContent='ももに接続できません。設定を確認してください。';}
+    finally {button.disabled=false; input.disabled=false;}
+  }
   function queueBrain(why) { clearTimeout(brainTimer); brainTimer = setTimeout(() => sendBrain(why), why === 'save' ? 20000 : 500); }
   async function sendBrain(why) {
     clearTimeout(brainTimer);
     if (brainBusy) { brainTimer = setTimeout(() => sendBrain(why), 5000); return; }
-    const key = keyOf();
+    if(authBlocked()) return authFailure();
+    const key = keyOf(), account=_cloudUser;
     if (!key) { setBst({ err: '合言葉が未設定', errAt: nowIso() }); refreshBrainUi(); return; }
     if (!navigator.onLine) { setBst({ err: '圏外（つながったら送ります）', errAt: nowIso() }); refreshBrainUi(); return; }
     const body = {}; for (const k of HS_KEYS) { const v = LS.get(k); if (v) body[k] = v; }
     const json = JSON.stringify(body), sig = signature(json);
-    if (why !== 'manual' && why !== 'end' && bst().sig === sig) return;
+    if (why !== 'manual' && why !== 'end' && bst().sig === sig) return pullBrain();
+    if(localIsEmpty()) return pullBrain();
     brainBusy = true; setBst({ sending: nowIso() }); refreshBrainUi();
     try {
       let url = await hayatoUrl(false), ok = false, status = 0;
       for (let i = 0; i < 2 && url && !ok; i++) {
         try {
-          const r = await fetch(url + '/api/life?from=gym-app&why=' + encodeURIComponent('coach-' + why), { method: 'POST', headers: { 'X-Key': key, 'Content-Type': 'application/json' }, body: json });
-          status = r.status; if (r.ok) ok = true; else if (r.status === 401) break;
+          const pc=await checkPC(url,key);
+          if(key!==keyOf() || account!==_cloudUser) return;
+          if (pc.status===401) return authFailure();
+          if (!pc.data) {status=pc.status;if(status===429)break;url=await hayatoUrl(true);continue;}
+          if (lagging(pc.data)) return syncError('端末の履歴が少ないため送信を保留。ログインと履歴を確認してください');
+          if(sig!==curSig()) {queueBrain('update');return;}
+          const r = await fetch(url + '/api/life?from=gym-app&why=' + encodeURIComponent('coach-' + why), { method: 'POST', redirect:'error', signal:AbortSignal.timeout(20000), headers: { 'X-Key': key, 'Content-Type': 'application/json' }, body: json });
+          if(key!==keyOf() || account!==_cloudUser) return;
+          status=r.status;
+          if(status===401) return authFailure();
+          if(status===429) break;
+          if(r.ok) {
+            const ack=await r.json();
+            ok=ack.ok===true && Array.isArray(ack.got) && (logs.length?ack.got.includes('gym_logs_v2'):ack.got.length>0);
+            if(!ok) return syncError('履歴の受信確認が取れません。端末に保存済みです');
+          }
         } catch (e) { status = -1; }
         if (!ok) url = await hayatoUrl(true);
       }
-      if (ok) { brainTry = 0; LS.set('hayato_life_sig', sig); setBst({ sig, okAt: nowIso(), err: '', sending: '' }); pullBrain(); }
+      if (ok) { brainTry = 0; LS.set('hayato_life_sig', sig); setBst({ sig, okAt: nowIso(), err: '', sending: '' }); setTimeout(pullBrain,500); }
       else {
         const err = status === 401 ? '合言葉ちがい（設定で入れ直し）' : !url ? 'PCが見つからない（PCが止まっている？）' : status === 429 ? '少し休み中（10分ほどで戻る）' : 'PCに届かない';
         brainTry++; setBst({ err, errAt: nowIso(), sending: '' });
         if (status !== 401) brainTimer = setTimeout(() => sendBrain('retry'), [30e3, 120e3, 600e3][Math.min(brainTry - 1, 2)]);
       }
     } catch (e) { setBst({ err: '送れませんでした', errAt: nowIso(), sending: '' }); brainTry++; brainTimer = setTimeout(() => sendBrain('retry'), 120e3); }
-    finally { brainBusy = false; refreshBrainUi(); }
+    finally { brainBusy = false; setBst({sending:''}); refreshBrainUi(); }
   }
   // PCで第2の脳に入った状態と、ChatGPTで決めたメニューを受け取る
   async function pullBrain() {
-    const key = keyOf(), account = _cloudUser; if (!key) return;
+    const key = keyOf(), account = _cloudUser; if (!key || authBlocked() || brainBusy) return;
     try {
       const url = await hayatoUrl(false); if (!url) return;
-      const r = await fetch(url + '/api/life/atlas', { headers: { 'X-Key': key } }); if (!r.ok) return;
-      const j = await r.json(); if (key!==keyOf() || account!==_cloudUser) return; setBst({ pc: j, pcAt: nowIso() });
+      const {status,data:j}=await checkPC(url,key);
+      if(key!==keyOf() || account!==_cloudUser) return;
+      if(status===401) return authFailure();
+      if(!j) return syncError(status===429?'ももの接続制限中。時間を置いてください':'受信を再試行します');
+      setBst({pc:j,pcAt:nowIso()});
+      if(lagging(j)) return syncError('端末の履歴が少ないため送信を保留。ログインと履歴を確認してください');
       if (Array.isArray(j.videoCandidates)) receiveCalls(j.videoCandidates);
+      if(bst().sig===curSig())setBst({err:''});
       if (Array.isArray(j.plans) && j.plans.length) {
         const c = coach(); let n = 0;
         for (const p of j.plans) if (p && p.id && !c.plans.some(x => x.id === p.id)) { c.plans.push(Object.assign({ used: false }, p)); n++; }
@@ -652,7 +727,7 @@
     const c=coach(), rows=c.callRows.filter(x=>!c.callResolved[x.id]&&!hasManual(x));
     const latest=logs.filter(l=>l.callImport).map(l=>l.date).sort().at(-1);
     const count=logs.filter(l=>l.callImport && l.date===latest).reduce((n,l)=>n+l.sets.length+(l.warm||[]).length,0);
-    const saved=count && latest!==todayStr() ? '<p class="cc-why">通話から自動記録　'+esc(latest)+'・'+count+'セット（アップ含む）<br>訂正は「履歴」で種目をタップ</p>' : '';
+    const saved=count && latest!==todayStr() && C.dayDiff(latest,todayStr())<=1 ? '<p class="cc-why">通話から自動記録　'+esc(latest)+'・'+count+'セット（アップ含む）<br>訂正は「履歴」で種目をタップ</p>' : '';
     if (!rows.length) return saved;
     return saved+'<details class="cc-imp" style="display:block"><summary>通話の未集計分　'+esc(rows.at(-1).date)+' ほか計'+rows.length+'件</summary><p>種目や数値などが不明な分だけ、ここで補えます。</p>'+
       rows.slice().reverse().map(x=>{
@@ -684,13 +759,20 @@
   window.addEventListener('load', () => {
     if (settings.coach?.callRows?.length) receiveCalls(settings.coach.callRows.slice());
   });
-  function resumeCalls() { if(navigator.onLine && !document.hidden) pullBrain(); }
+  function resumeCalls() { if(navigator.onLine && !document.hidden && !authBlocked()) {
+    if(bst().sig!==curSig()) sendBrain('resume'); else pullBrain();
+  } }
   window.addEventListener('online',resumeCalls);
   document.addEventListener('visibilitychange',resumeCalls);
   setInterval(resumeCalls, 5*60*1000);
-  window.addEventListener('online', () => sendBrain('online'));
+  window.addEventListener('storage',e=>{
+    if(e.key==='hayato_key' || e.key==='hayato_key_bad') {
+      if(!authBlocked() && keyOf()) queueBrain('changed');
+      refreshBrainUi();
+    }
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && bst().sig !== curSig()) sendBrain('close'); });
-  window.addEventListener('load', () => setTimeout(() => { sendBrain('open'); setTimeout(pullBrain, 3000); }, 6000));
+  window.addEventListener('load', () => setTimeout(resumeCalls, 4500));
   function signature(j) {
     let h=2166136261;
     for(let i=0;i<j.length;i++) h=Math.imul(h^j.charCodeAt(i),16777619);
@@ -698,11 +780,23 @@
   }
   function curSig() { const body = {}; for (const k of HS_KEYS) { const v = LS.get(k); if (v) body[k] = v; } const j = JSON.stringify(body); return signature(j); }
   const ago = iso => { if (!iso) return '—'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'たった今' : m < 60 ? m + '分前' : m < 1440 ? Math.round(m / 60) + '時間前' : Math.round(m / 1440) + '日前'; };
+  function syncAudit(pc) {
+    if(!pc || !pc.summaryAt) return '';
+    const n=logs.reduce((a,l)=>a+l.sets.length+(l.warm||[]).length,0);
+    const gap=Number(pc.sets)-n;
+    if(gap>0)return 'PCに '+gap+' セット多くあります。同期と履歴を確認';
+    if(gap<0)return '端末に '+(-gap)+' セット多くあります。PCの反映待ち';
+    if(pc.lastDate && !logs.some(l=>l.date===pc.lastDate))return 'PCの最終日と端末の履歴を確認';
+    return '';
+  }
   function brainLine() {
     const b = bst(), pend = b.sig !== curSig();
+    if(authBlocked()) return '<span class="dot e"></span>この端末の合言葉を確認する ›';
+    if (!keyOf()) return '<span class="dot w"></span>ももの合言葉を設定する ›';
     if (!b.okAt && !b.err && !b.sending) return '<span class="dot w"></span>第2の脳との同期を待っています ›';
-    if (b.sending) return '<span class="dot s"></span>第2の脳へ送っています…';
+    if (b.sending && Date.now()-Date.parse(b.sending)<60000) return '<span class="dot s"></span>第2の脳へ送っています…';
     if (b.err && (!b.okAt || b.errAt > b.okAt)) return `<span class="dot e"></span>第2の脳：${esc(b.err)}（${ago(b.errAt)}）${pend ? '・未送信あり' : ''} ›`;
+    if(!pend && syncAudit(b.pc))return '<span class="dot w"></span>'+esc(syncAudit(b.pc))+' ›';
     return `<span class="dot ${pend ? 'w' : 'o'}"></span>第2の脳へ ${b.okAt ? ago(b.okAt) + 'に送信済み' : 'まだ送っていません'}${pend ? '・未送信あり（自動で送ります）' : ''} ›`;
   }
   function refreshBrainUi() { const h = $('#ccHome .cc-sync'); if (h) h.innerHTML = brainLine(); const s = $('#ccSyncCard'); if (s) s.outerHTML = syncCard(); wireSync(); }
@@ -714,8 +808,10 @@
       ${row('この端末に保存', '記録した瞬間（オフラインでも消えない）')}
       ${row('クラウドに保存', meta.lastPush ? ago(meta.lastPush) : '—')}
       ${row('第2の脳へ送信', b.okAt ? ago(b.okAt) + '（' + new Date(b.okAt).toLocaleString('ja-JP') + '）' : 'まだ')}
-      ${row('未送信', b.sig !== curSig() ? 'あり（自動で送ります）' : 'なし')}
+      ${row('未送信', b.sig !== curSig() ? (authBlocked()?'合言葉の確認待ち':b.err?'保留中':'あり（自動で送ります）') : 'なし')}
       ${row('PCで反映', pc.summaryAt ? ago(pc.summaryAt) + '・最新の記録 ' + esc(pc.lastDate || '—') : '—')}
+      ${pc.summaryAt ? row('履歴の照合',esc(syncAudit(pc)||'PCと端末のセット数が一致')) : ''}
+      ${row('最終受信確認',b.pcAt?ago(b.pcAt):'未確認')}
       ${row('最新カルテ', pc.cardAt ? ago(pc.cardAt) : '—')}
       ${b.err ? row('最後のエラー', esc(b.err) + '（' + ago(b.errAt) + '）') : ''}
       <div class="sc-b"><button data-sc="send" class="gold">今すぐ送る</button><button data-sc="key">合言葉を入れ直す</button></div>
@@ -731,8 +827,8 @@
     const el = $('#ccSyncCard'); if (!el || el._w) return; el._w = 1;
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-sc]'); if (!b) return;
-      if (b.dataset.sc === 'send') { sendBrain('manual'); toast('送っています'); }
-      if (b.dataset.sc === 'key') { const host = document.createElement('div'); host.innerHTML = ''; sheetKey(); }
+      if (b.dataset.sc === 'send') { if(authBlocked() || !keyOf()) return sheetKey(); sendBrain('manual'); toast('送っています'); }
+      if (b.dataset.sc === 'key') sheetKey();
       if (b.dataset.sc === 'plan') {
         const t = $('#scPlan').value; const p = C.parsePlan(t, new Date().getFullYear());
         if (!p.items.length && !p.policies.length) return toast('種目の行が読めませんでした（例：ラットプルダウン 66kg 8-10回 3セット）');
@@ -744,10 +840,19 @@
     });
   }
   function sheetKey() {
+    if(document.getElementById('kIn'))return;
     const host = document.createElement('div'); host.className = 'ct-sheet show cfgsheet';
-    host.innerHTML = `<div class="ct-sh"><div class="ct-sh-h">ももの合言葉</div><div class="sc-note">ももの画面で使っている合言葉と同じ物（半角）。この端末の中だけに覚えます。</div><input id="kIn" type="password" autocomplete="off"><div class="ct-sh-b"><button data-x="no">やめる</button><button data-x="ok" class="gold">保存</button></div></div>`;
+    host.innerHTML = `<div class="ct-sh"><div class="ct-sh-h">ももの合言葉</div><div class="sc-note">ももの画面で使っている合言葉と同じ物（半角）。この端末の中だけに覚えます。</div><input id="kIn" aria-label="ももの合言葉" type="password" autocomplete="off"><div class="sc-note" role="status"></div><div class="ct-sh-b"><button data-x="no">やめる</button><button data-x="ok" class="gold">保存</button></div></div>`;
     document.body.appendChild(host);
-    host.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if (!b && e.target !== host) return; if (b && b.dataset.x === 'ok') { const v = String($('#kIn').value || '').normalize('NFKC').replace(/\s+/g, ''); if (!/^[\x21-\x7e]+$/.test(v)) { toast('半角で入れてください'); return; } LS.set('hayato_key', v); LS.set('hayato_key_bad', ''); setBst({ err: '' }); sendBrain('manual'); } host.remove(); });
+    const yes=host.querySelector('[data-x="ok"]');
+    yes.textContent='確認して保存';
+    host.addEventListener('click',e=>{
+      const b=e.target.closest('[data-x]');
+      if(b===yes) verifyKey(host,b);
+      else if(b || e.target===host) host.remove();
+    });
+    host.querySelector('#kIn').onkeydown=e=>{if(e.key==='Enter') yes.click();};
+
   }
 
   /* ================= 12/19 の肩トレ（本人がChatGPTに報告した実績）の取り込み =================
