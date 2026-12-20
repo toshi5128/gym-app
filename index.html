@@ -1017,7 +1017,7 @@
   :root[data-theme="light"] .auth-spin{border-color:rgba(255,255,255,.5); border-top-color:#fff;}
   @keyframes authspin{to{transform:rotate(360deg);}}
 </style>
-<link rel="stylesheet" href="coach.css?v=97">
+<link rel="stylesheet" href="coach.css?v=98">
 </head>
 <body>
 <header>
@@ -1092,7 +1092,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v97';
+const APP_VER='atlas-v98';
 
 /* ============ アイコン ============ */
 const IC={
@@ -1499,7 +1499,7 @@ const HYP_TEMPLATES=[
   {key:'ppl',name:'PPL（押す／引く／脚）',desc:'週3〜6日向け。押す筋肉・引く筋肉・脚で分ける王道の筋肥大分割。',days:[
     {name:'プッシュ',ex:[['ベンチプレス','胸'],['インクラインベンチ','胸'],['ショルダープレス','肩'],['サイドレイズ','肩'],['トライセプスプッシュダウン','腕']]},
     {name:'プル',ex:[['デッドリフト','背中'],['ラットプルダウン','背中'],['ベントオーバーロウ','背中'],['アームカール','腕']]},
-    {name:'レッグ',ex:[['スクワット','脚'],['レッグプレス','脚'],['レッグカール','脚'],['カーフレイズ','脚']]},
+    {name:'レッグ',ex:[['スクワット','脚'],['レッグプレス','脚'],['レッグカール','脚']]},
   ]},
   {key:'ul',name:'上半身／下半身',desc:'週2〜4日向け。シンプルで頻度を確保しやすい2分割。',days:[
     {name:'上半身',ex:[['ベンチプレス','胸'],['ベントオーバーロウ','背中'],['ショルダープレス','肩'],['ラットプルダウン','背中'],['アームカール','腕']]},
@@ -1509,7 +1509,7 @@ const HYP_TEMPLATES=[
     {name:'胸',ex:[['ベンチプレス','胸'],['インクラインベンチ','胸'],['ダンベルフライ','胸'],['ダンベルプレス','胸']]},
     {name:'背中',ex:[['デッドリフト','背中'],['ベントオーバーロウ','背中'],['ラットプルダウン','背中'],['懸垂（チンニング）','背中']]},
     {name:'肩',ex:[['ショルダープレス','肩'],['サイドレイズ','肩'],['リアレイズ','肩']]},
-    {name:'足',ex:[['スクワット','脚'],['レッグプレス','脚'],['レッグカール','脚'],['カーフレイズ','脚']]},
+    {name:'足',ex:[['スクワット','脚'],['レッグプレス','脚'],['レッグカール','脚']]},
     {name:'腕',ex:[['アームカール','腕'],['トライセプスプッシュダウン','腕'],['ハンマーカール','腕']]},
   ]},
 ];
@@ -3821,11 +3821,11 @@ if('serviceWorker' in navigator){
     setInterval(()=>reg.update(), 60*60*1000); }).catch(()=>{}); });
 }
 </script>
-<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=97／分析=coach-stats.js。AIは呼ばない -->
-<script src="coach-core.js?v=97"></script>
-<script src="insights.js?v=97"></script>
-<script src="coach-ui.js?v=97"></script>
-<script src="coach-stats.js?v=97"></script>
+<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=98／分析=coach-stats.js。AIは呼ばない -->
+<script src="coach-core.js?v=98"></script>
+<script src="insights.js?v=98"></script>
+<script src="coach-ui.js?v=98"></script>
+<script src="coach-stats.js?v=98"></script>
 <!-- ATLASのもも同期はcoach-ui.jsに一本化 -->
 </body>
 </html>

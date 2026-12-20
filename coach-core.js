@@ -21,11 +21,16 @@
   }
   function withGroups(targets) {
     const t=new Set(targets);
-    if(targets.some(x=>['大腿四頭筋','ハムストリング','ふくらはぎ','内転筋'].includes(x))) t.add('脚');
+    if(targets.some(x=>['大腿四頭筋','ハムストリング','内転筋'].includes(x))) t.add('脚');
     if(targets.some(x=>['大臀筋','中臀筋','小臀筋','大殿筋','中殿筋','小殿筋'].includes(x))) t.add('臀筋');
     return [...t];
   }
+  function isCalf(e,coach){
+    const calf=x=>/カーフ|ふくらはぎ|腓腹筋|ヒラメ筋|下腿三頭筋|かかと上げ|踵上げ|calf|calves/i.test(String(x||'').normalize('NFKC'));
+    return calf(e?.name)||calf(e?.muscle)||!!coach?.cfg?.[e?.id]?.targets?.some(calf);
+  }
   function exerciseTargets(e,coach){
+    if(isCalf(e,coach))return ['ふくらはぎ'];
     const own=coach?.cfg?.[e?.id]?.targets;
     return own?.length ? withGroups(own) : targetsOf(e?.name,e?.muscle);
   }
@@ -48,6 +53,7 @@
   /* ---------- 種目の性格（名前から推定。設定で上書きできる） ---------- */
   function targetsOf(name, muscle) {
     const n = (name || '').normalize('NFKC').replace(/ナロー/g,''), t = [];
+    if(isCalf({name,muscle}))return ['ふくらはぎ'];
     if (/シュラッグ/.test(n)) t.push('僧帽筋上部');
     if (/アップライト/.test(n)) t.push('三角筋中部', '僧帽筋上部');
     if (/ロウ|ロー|ローイング|Tバー|シール/.test(n.replace(/プルオーバー/g,'')) && !/アップライト/.test(n)) t.push('僧帽筋中部', '広背筋');
@@ -65,7 +71,6 @@
       else if(/ルーマニアン|スティッフ|デッドリフト/.test(n)) t.push('ハムストリング','大臀筋');
       else if(/スクワット|ランジ|レッグプレス|ステップアップ/.test(n)) t.push('大腿四頭筋','大臀筋');
       else if(/レッグカール/.test(n)) t.push('ハムストリング');
-      else if(/カーフ/.test(n)) t.push('ふくらはぎ');
       else if(/レッグエクステンション/.test(n)) t.push('大腿四頭筋');
       else t.push(muscle==='足'?'脚':muscle==='お尻'?'臀筋':muscle);
     }
@@ -293,7 +298,9 @@
     const np = o.part ? { part: o.part, why: '選んだ部位' } : nextPart(logs, exMap, rtMap, today, ck.sore);
     const part = np.part;
     // ChatGPTで本人が決めたメニュー（その日 or 日付なしで未使用・同じ部位）を優先
-    const plan = (coach.plans || []).filter(p => !p.used && (p.date === today || (!p.date && (!p.part || p.part === part)))).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))[0];
+    const plan = (coach.plans || []).map(p=>({...p,items:(p.items||[]).filter(it=>
+      !isCalf(it,coach)&&!isCalf(exMap[it.exId]||exList.find(e=>e.name===it.name),coach)
+    )})).filter(p=>p.items.length).filter(p => !p.used && (p.date === today || (!p.date && (!p.part || p.part === part)))).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))[0];
     let picks;
     if (plan && plan.items && plan.items.length && plan.mode !== 'targets') {
       picks = plan.items.map(it => ({ exId: it.exId || (exList.find(e => e.name === it.name) || {}).id || null, name: it.name, plan: it }));
@@ -302,7 +309,7 @@
       const score = {}, pos = {}, from = addDays(today, -120);
       const byDate = {};
       for (const l of logs) {
-        const e = exMap[l.exId]; if (!e || l.date>today || partOfEntry(l, exMap, rtMap) !== part || !workSets(l).length) continue;
+        const e = exMap[l.exId]; if (!e || isCalf(e,coach) || l.date>today || partOfEntry(l, exMap, rtMap) !== part || !workSets(l).length) continue;
         const w = l.date >= from ? 3 : 1; score[l.exId] = (score[l.exId] || 0) + w;
         (byDate[l.date] || (byDate[l.date] = [])).push(l);
       }
@@ -311,7 +318,7 @@
       let n = N_BY_TIME[ck.time || 0] || 6; if (ck.cond === 4) n = Math.max(2, n - 1);
       let ids = Object.keys(score).sort((a, b) => score[b] - score[a]);
       // 枠を先に確保。履歴がない種目は、必要な部位の候補がほかにない時だけ使う。
-      const pool=[...new Set([...ids,...exList.filter(e=>(PART_MUSCLE[e.muscle]||e.muscle)===part).map(e=>e.id)])];
+      const pool=[...new Set([...ids,...exList.filter(e=>!isCalf(e,coach)&&(PART_MUSCLE[e.muscle]||e.muscle)===part).map(e=>e.id)])];
       const get=id=>exerciseTargets(exMap[id],coach);
       const names=new Set(), chosen=[];
       const select=id=>{

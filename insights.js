@@ -65,7 +65,7 @@
       <div class="ar-numbers">${metric('トレーニング',a.days,'日')}${metric('本番セット',sets(a.entries),'セット')}${metric('平均摂取量',number(a.kcal),'kcal')}${metric('平均タンパク質',number(a.protein),'g')}${metric('平均体重',number(a.kg),'kg')}${metric('平均体脂肪率',number(a.fat),'%')}</div>
       <p>食事 ${a.food}日分・体重 ${a.body}件の平均。未記録は除外。</p>
       <div class="v6-row"><b>前の7日間との差</b><span>体重 ${change('kg',' kg')}<br>食事 ${change('kcal',' kcal')}</span></div>
-      </section><section class="cc-home priority97"><div class="cc-eyebrow">重点${focus.length}部位　／　直近7日間</div><div class="v6-row"><small>タップで種目の内訳</small><span>本番数　　前週差</span></div>${rows}<p>種目から推定。アップは除外し、脚と臀筋の両方を使う種目は両方に加算。全体のセット数は重複なし。</p></section>`;
+      </section><section class="cc-home priority97"><div class="cc-eyebrow">重点${focus.length}部位　／　直近7日間</div><div class="v6-row"><small>タップで種目の内訳</small><span>本番数　　前週差</span></div>${rows}<p>種目から推定。アップとふくらはぎの種目は重点集計から除外。脚と臀筋の両方を使う種目は両方に加算。全体のセット数は重複なし。</p></section>`;
   }
   function silhouette(back,colors){
     const path=(name,d)=>`<path d="${d}" fill="${colors[name]}" stroke="#12332b" stroke-width="1.3"/>`;

@@ -30,3 +30,15 @@ describe('重点8部位',()=>{
     expect(menu.items.flatMap(x=>x.focus).sort()).toEqual(['三角筋中部','三角筋後部','僧帽筋上部'].sort())
   })
 })
+
+it('カーフは履歴に残し、重点の脚・自動候補・採用済みプランから除外',()=>{
+  const exercises=['レッグプレス カーフレイズ','Seated calf raise','スクワット'].map((name,i)=>({id:String(i),name,muscle:'脚'}))
+  const logs=[{date,exId:'0',sets:[{w:20,r:10}]}]
+  const w=C.weekly(logs,{'0':exercises[0]},date,7)
+  expect(w.sets.脚).toBe(1)
+  expect(w.targets.脚).toBeUndefined()
+  for(const plans of [[],[{date,items:[{exId:'0'}]}],[{date,mode:'targets',items:[{name:'カーフレイズ'}]}]]){
+    const m=C.buildMenu({date,part:'脚',exercises,logs,coach:{plans}})
+    expect(m.items.map(i=>i.name)).toEqual(['スクワット'])
+  }
+})
