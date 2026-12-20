@@ -20,7 +20,7 @@
   function coach() {
     const c = settings.coach || (settings.coach = {});
     c.v = 1; c.cfg = c.cfg || {}; c.plans = c.plans || []; c.policies = c.policies || []; c.sessions = c.sessions || [];
-    c.videoCandidates = c.videoCandidates || []; c.imported = c.imported || {};
+    c.callRows = c.callRows || []; c.callResolved = c.callResolved || {}; c.imported = c.imported || {};
     c.focus = (c.focus && c.focus.length) ? c.focus : C.DEFAULT_FOCUS.slice();
     c.profile = Object.assign({ height: 177, birth: '1993-01-28' }, c.profile || {});
     c.checkin = c.checkin || {};
@@ -50,6 +50,7 @@
     const imp = importCard();
     return `<section class="cc-home" id="ccHome">
       <div class="cc-eyebrow">ATLAS AI PERSONAL COACH</div>
+      ${callCard()}
       ${imp}
       <div class="cc-head"><div><div class="cc-part">${esc(m.part)}<span>の日</span></div><div class="cc-why">${esc(m.why || '')}${m.planId ? (m.planMode === 'targets' ? '・本人が決めた次回目標あり' : '・ChatGPTで決めたメニュー') : ''}</div></div>
         ${a ? `<div class="cc-prog">${done}/${m.items.length}<span>種目</span></div>` : ''}</div>
@@ -495,7 +496,7 @@
     if (!key) { setBst({ err: '合言葉が未設定', errAt: nowIso() }); refreshBrainUi(); return; }
     if (!navigator.onLine) { setBst({ err: '圏外（つながったら送ります）', errAt: nowIso() }); refreshBrainUi(); return; }
     const body = {}; for (const k of HS_KEYS) { const v = LS.get(k); if (v) body[k] = v; }
-    const json = JSON.stringify(body), sig = json.length + ':' + json.slice(-200);
+    const json = JSON.stringify(body), sig = signature(json);
     if (why !== 'manual' && why !== 'end' && bst().sig === sig) return;
     brainBusy = true; setBst({ sending: nowIso() }); refreshBrainUi();
     try {
@@ -518,67 +519,100 @@
   }
   // PCで第2の脳に入った状態と、ChatGPTで決めたメニューを受け取る
   async function pullBrain() {
-    const key = keyOf(); if (!key) return;
+    const key = keyOf(), account = _cloudUser; if (!key) return;
     try {
       const url = await hayatoUrl(false); if (!url) return;
       const r = await fetch(url + '/api/life/atlas', { headers: { 'X-Key': key } }); if (!r.ok) return;
-      const j = await r.json(); setBst({ pc: j, pcAt: nowIso() });
-      if (Array.isArray(j.videoCandidates)) {
-        const c = coach(); let changed = false;
-        for (const item of j.videoCandidates) {
-          if (!item || !item.id || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || !Array.isArray(item.items)) continue;
-          const old = c.videoCandidates.find(x => x.id === item.id);
-          if (!old) { c.videoCandidates.push(item); changed = true; }
-          else if (!old.confirmed && item.confirmed) { old.confirmed = true; changed = true; }
-          if (item.confirmed && !c.imported[item.id]) { applyVideoCandidate(item); changed = true; }
-        }
-        if (changed) { c.videoCandidates = c.videoCandidates.slice(-20); persist(); if (tab === 'log') renderLog(true); }
-      }
+      const j = await r.json(); if (key!==keyOf() || account!==_cloudUser) return; setBst({ pc: j, pcAt: nowIso() });
+      if (Array.isArray(j.videoCandidates)) receiveCalls(j.videoCandidates);
       if (Array.isArray(j.plans) && j.plans.length) {
         const c = coach(); let n = 0;
         for (const p of j.plans) if (p && p.id && !c.plans.some(x => x.id === p.id)) { c.plans.push(Object.assign({ used: false }, p)); n++; }
         if (Array.isArray(j.policies)) c.policies = j.policies.slice(-20);
         if (n) { persist(); toast(`ChatGPTで決めたメニューを${n}件受け取りました`); if (tab === 'log') renderLog(true); }
       }
-    } catch (e) { }
+    } catch (e) { setBst({err:'通話記録の受信待ち',errAt:nowIso()}); }
     refreshBrainUi();
   }
-  function applyVideoCandidate(candidate) {
-    const c = coach();
-    if (c.imported[candidate.id]) return;
-    for (const item of candidate.items) {
-      if (!item || !item.name || !Array.isArray(item.sets) || !Array.isArray(item.warm)) continue;
-      const valid = a => a.filter(s => Number.isFinite(+s.w) && +s.w >= 0 && Number.isInteger(+s.r) && +s.r > 0)
-        .map(s => ({ w: +s.w, r: +s.r }));
-      const sets = valid(item.sets), warm = valid(item.warm);
-      if (!sets.length && !warm.length) {
-        if (item.unknown) {
-          const day = dayInfo[candidate.date] || (dayInfo[candidate.date] = {});
-          const line = `${item.name}を実施（重量・回数・セット数は未確認、ChatGPTで本人が発言）`;
-          if (!String(day.memo || '').includes(item.name)) day.memo = (day.memo ? day.memo + '\n' : '') + line;
-        }
-        continue;
-      }
-      // The same day's existing entry wins, including a hand edit or earlier import.
-      if (logs.some(l => l.date === candidate.date && (exercises.find(e => e.id === l.exId) || {}).name === item.name)) continue;
-      const muscle = /カール|エクステンション|アブダクター|スクワット|レッグ/.test(item.name) ? '脚' : '肩';
-      const exId = ensureEx(item.name, muscle);
-      logs.push({ id: uid(), date: candidate.date, exId, sets, warm, sid: candidate.id,
-        at: candidate.at, lt: C.loadTypeOf({ name: item.name, muscle }), note: 'ChatGPT会話の実績表を本人が確認' });
+  function callMatch(x) {
+    const alias = n => n === 'ショルダープレス【ダンベル】' ? 'ダンベルショルダープレス' : n;
+    return exercises.find(e => alias(e.name) === alias(x.name));
+  }
+  function hasManual(x) {
+    const ex = callMatch(x);
+    return ex && logs.some(l => l.date === x.date && l.exId === ex.id && !l.callImport);
+  }
+  function recordCall(x) {
+    const c = coach(), ex = callMatch(x);
+    if (!ex || hasManual(x) || c.callResolved[x.id] || x.warm == null || !x.lt ||
+        !Number.isFinite(x.w) || x.w < 0 || (!x.w && x.lt !== 'bw') ||
+        !Number.isInteger(x.r) || x.r < 1 || x.r > 200) return false;
+    let log = logs.find(l => l.date === x.date && l.exId === ex.id && l.callImport && l.lt === x.lt);
+    if (!log) {
+      log = {id:uid(), date:x.date, at:x.at, exId:ex.id, sid:'call-'+x.date, callImport:true, lt:x.lt, sets:[], warm:[]};
+      logs.push(log);
     }
-    c.imported[candidate.id] = nowIso();
+    const a = x.warm ? log.warm : log.sets;
+    if (!a.some(s=>s.callId===x.id)) a.push({w:x.w,r:x.r,t:x.at,callId:x.id,...(x.lt==='bw'?{bw:true}:{})});
+    c.callResolved[x.id]='saved';
+    return true;
   }
-  function videoCandidateCard() {
-    const c = coach(); const list = c.videoCandidates.filter(x => !x.confirmed && !c.imported[x.id]);
-    if (!list.length) return '';
-    const x = list[list.length - 1];
-    const detail = x.items.map(it => `${it.name} ${it.warm.length}アップ・${it.sets.length}本番`).join('／');
-    return `<div class="cc-imp" id="ccVideo"><div><b>${esc(x.date)}の通話記録候補</b><br><small>${esc(detail)}。通話中の数え上げで、本人の実測は未確認です。確認するまでは成長の計算に入れません。</small></div><div class="cc-imp-b"><button data-video="${esc(x.id)}" class="gold">内容を確認して記録</button></div></div>`;
+  function receiveCalls(rows) {
+    const c=coach();
+    let changed=false;
+    for (const x of rows) {
+      if (!x || !/^T[0-9a-f]{20}$/.test(x.id) || !/^\d{4}-\d\d-\d\d$/.test(x.date) ||
+          typeof x.name!=='string' || c.callResolved[x.id] || hasManual(x)) continue;
+      if (x.unknown && String(dayInfo[x.date]?.memo||'').includes(x.name)) continue;
+      const i=c.callRows.findIndex(y=>y.id===x.id);
+      if (i<0) { c.callRows.push(x); changed=true; }
+      else if (JSON.stringify(c.callRows[i])!==JSON.stringify(x)) { c.callRows[i]=x; changed=true; }
+      if (x.confirmed===true && recordCall(x)) changed=true;
+    }
+    if (changed) { persist(); queueBrain('call'); if (tab==='log') renderLog(true); }
   }
+  function callCard() {
+    const c=coach(), rows=c.callRows.filter(x=>!c.callResolved[x.id]&&!hasManual(x));
+    if (!rows.length) return '';
+    return '<details class="cc-imp" style="display:block"><summary>通話から自動保存　'+esc(rows.at(-1).date)+' ほか計'+rows.length+'件</summary><p>音声カウントは集計外です。正しいセットだけ確定できます。</p>'+
+      rows.slice().reverse().map(x=>{
+        const weight=x.lt==='bw'?'自重':(LT[x.lt]||'')+(x.w==null?'重量不明':fmtW(x.w)+'kg');
+        const info=x.unknown?'実施・数値不明':(x.warm==null?'区分不明':x.warm?'アップ':'本番')+' '+weight+' × '+(x.r||'—')+'回';
+        return '<div style="margin:14px 0">'+esc(x.date+' '+x.at.slice(11,16)+' '+x.name)+'<br>'+esc(info)+
+        '<div class="cc-imp-b"><button data-call="'+x.id+'">確認・訂正</button><button data-ignore="'+x.id+'">除外</button></div></div>';
+      }).join('')+'</details>';
+  }
+  function reviewCall(e) {
+    const b=e.target.closest('[data-call],[data-ignore]'); if (!b) return;
+    const c=coach(), x=c.callRows.find(y=>y.id===(b.dataset.call||b.dataset.ignore)); if(!x) return;
+    if (b.dataset.ignore) {
+      if(!confirm(x.name+'を集計から除外して一覧から外しますか？')) return;
+      c.callResolved[x.id]='ignored';
+    } else {
+      if (!callMatch(x)) return toast('種目を登録してから確認してください');
+      const v=prompt(x.name+'　重量kg 回数 区分（本番／アップ） 種類（マシン／片手／合計／自重／バー）',
+        [x.w??'?',x.r??'?',x.warm==null?'?':x.warm?'アップ':'本番',({machine:'マシン',one:'片手',pair:'合計',bw:'自重',bar:'バー'})[x.lt]||'?'].join(' '));
+      if (v==null) return;
+      const [w,r,kind,unit,...extra]=v.normalize('NFKC').trim().split(/\s+/);
+      const lt=new Map([['マシン','machine'],['片手','one'],['合計','pair'],['自重','bw'],['バー','bar']]).get(unit);
+      if (extra.length || !lt || !['本番','アップ'].includes(kind) || (lt==='bw' && +w!==0) ||
+          !recordCall({...x,w:+w,r:+r,warm:kind==='アップ',lt})) return toast('入力内容と手入力の重複を確認してください');
+    }
+    persist(); renderLog(true); sendBrain('manual');
+  }
+  function resumeCalls() { if(navigator.onLine && !document.hidden) pullBrain(); }
+  window.addEventListener('online',resumeCalls);
+  document.addEventListener('visibilitychange',resumeCalls);
+  setInterval(resumeCalls, 5*60*1000);
   window.addEventListener('online', () => sendBrain('online'));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && bst().sig !== curSig()) sendBrain('close'); });
   window.addEventListener('load', () => setTimeout(() => { sendBrain('open'); setTimeout(pullBrain, 3000); }, 6000));
-  function curSig() { const body = {}; for (const k of HS_KEYS) { const v = LS.get(k); if (v) body[k] = v; } const j = JSON.stringify(body); return j.length + ':' + j.slice(-200); }
+  function signature(j) {
+    let h=2166136261;
+    for(let i=0;i<j.length;i++) h=Math.imul(h^j.charCodeAt(i),16777619);
+    return j.length+':'+(h>>>0);
+  }
+  function curSig() { const body = {}; for (const k of HS_KEYS) { const v = LS.get(k); if (v) body[k] = v; } const j = JSON.stringify(body); return signature(j); }
   const ago = iso => { if (!iso) return '—'; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'たった今' : m < 60 ? m + '分前' : m < 1440 ? Math.round(m / 60) + '時間前' : Math.round(m / 1440) + '日前'; };
   function brainLine() {
     const b = bst(), pend = b.sig !== curSig();
@@ -671,15 +705,8 @@
       if (workDate !== todayStr()) return;
       const v = document.getElementById('view'); const fi = v.querySelector('.fade-in') || v;
       const old = v.querySelector('#ccHome'); if (old) old.remove();
-      fi.insertAdjacentHTML('afterbegin', homeCard() + videoCandidateCard()); wireHome(v);
-      const video = v.querySelector('[data-video]');
-      if (video) video.addEventListener('click', () => {
-        const c = coach(), x = c.videoCandidates.find(y => y.id === video.dataset.video); if (!x) return;
-        const detail = x.items.map(it => `${it.name}: ` +
-          [...it.warm.map(s => `アップ${fmtW(s.w)}kg×${s.r}`), ...it.sets.map(s => `${fmtW(s.w)}kg×${s.r}`)].join('・')).join('\n');
-        if (!confirm(`${x.date}の通話記録候補\n${detail}\n\n実際の記録と一致しますか？ 一致する場合だけ保存します。`)) return;
-        x.confirmed = true; applyVideoCandidate(x); persist(); renderLog(true);
-      });
+      fi.insertAdjacentHTML('afterbegin', homeCard()); wireHome(v);
+      v.querySelector('#ccHome')?.addEventListener('click',reviewCall);
     } catch (e) { console.warn('[coach] home', e); }
   };
   const _renderMore = renderMore;
