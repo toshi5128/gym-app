@@ -268,3 +268,16 @@ html{scroll-padding:93px 0 108px}
 @media(min-width:560px){.v6-week .ar-numbers{grid-template-columns:repeat(3,minmax(0,1fr))}.v6-blend{max-height:460px;margin:auto}}
 @media(max-width:410px){header{padding-inline:13px}.brand .sub{letter-spacing:.09em;font-size:9px}.brand .date .d{font-size:12px}.brand .t{font-size:17px}.brand{gap:8px}.v6-review summary{font-size:12px}}
 @media(max-width:340px){.brand .sub{letter-spacing:0;font-size:8px}.mark{width:30px;height:32px}.v6-map .v6-row small{width:70px;font-size:11px}}
+
+.focus97{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 2px;font-size:12px}
+.focus97 b{color:#e8c87e;margin-right:4px}
+.focus97 span{background:#204a39;color:#bce8ce;padding:4px 9px;border-radius:9px}
+.priority97 p{margin:4px 0 10px;font-size:12px;color:var(--cc-sub);line-height:1.65}
+.priority97 .v6-row{border:none;padding:4px 0 9px}
+.target97 summary{border-top:1px solid var(--hair);min-height:46px;display:grid;align-items:center;grid-template-columns:1fr 75px 48px;font-size:14px;cursor:pointer}
+.target97 summary b:before{content:'›';color:#9bc6b1;display:inline-block;margin-right:8px}
+.target97[open] summary b:before{transform:rotate(90deg)}
+.target97 summary span,.target97 summary em{text-align:right;font-variant-numeric:tabular-nums;font-style:normal}
+.target97 summary em{color:#f0cd85}
+.target97 summary::-webkit-details-marker{display:none}
+.target97[open] p{background:#173f31;border-radius:10px;padding:10px 12px}

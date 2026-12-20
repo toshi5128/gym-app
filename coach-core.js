@@ -10,8 +10,25 @@
 (function (root) {
   'use strict';
   const PARTS = ['胸', '背中', '肩', '脚'];                       // 4分割の順番
-  const PART_MUSCLE = { '胸': '胸', '背中': '背中', '肩': '肩', '脚': '脚', '足': '脚' };
-  const DEFAULT_FOCUS = ['僧帽筋中部', '僧帽筋上部', '広背筋', '三角筋中部', '三角筋後部'];
+  const PART_MUSCLE = { '胸': '胸', '背中': '背中', '肩': '肩', '脚': '脚', '足': '脚', '臀筋':'脚', 'お尻':'脚' };
+  const ORIGINAL_FOCUS = ['僧帽筋中部', '僧帽筋上部', '広背筋', '三角筋中部', '三角筋後部'];
+  const DEFAULT_FOCUS = ORIGINAL_FOCUS.concat(['大胸筋上部','脚','臀筋']);
+  function focusOf(coach) {
+    const custom=coach?.focus;
+    if(!Array.isArray(custom)||!custom.length)return DEFAULT_FOCUS.slice();
+    // 旧標準の5部位を保存した端末は自動移行。個別に変更された設定は維持。
+    return ORIGINAL_FOCUS.every(t=>custom.includes(t)) ? [...new Set([...custom,...DEFAULT_FOCUS])] : [...new Set(custom)];
+  }
+  function withGroups(targets) {
+    const t=new Set(targets);
+    if(targets.some(x=>['大腿四頭筋','ハムストリング','ふくらはぎ','内転筋'].includes(x))) t.add('脚');
+    if(targets.some(x=>['大臀筋','中臀筋','小臀筋','大殿筋','中殿筋','小殿筋'].includes(x))) t.add('臀筋');
+    return [...t];
+  }
+  function exerciseTargets(e,coach){
+    const own=coach?.cfg?.[e?.id]?.targets;
+    return own?.length ? withGroups(own) : targetsOf(e?.name,e?.muscle);
+  }
   const EFFORT = [                                                 // 余力（任意）。rir＝あと何回できたか
     { k: 'easy', label: 'まだ余裕あり', rir: 3 },
     { k: 'r2', label: 'あと2回', rir: 2 },
@@ -30,19 +47,30 @@
 
   /* ---------- 種目の性格（名前から推定。設定で上書きできる） ---------- */
   function targetsOf(name, muscle) {
-    const n = name || '', t = [];
+    const n = (name || '').normalize('NFKC').replace(/ナロー/g,''), t = [];
     if (/シュラッグ/.test(n)) t.push('僧帽筋上部');
     if (/アップライト/.test(n)) t.push('三角筋中部', '僧帽筋上部');
-    if (/ロウ|ロー|ローイング|Tバー|シール/.test(n) && !/アップライト/.test(n)) t.push('僧帽筋中部', '広背筋');
+    if (/ロウ|ロー|ローイング|Tバー|シール/.test(n.replace(/プルオーバー/g,'')) && !/アップライト/.test(n)) t.push('僧帽筋中部', '広背筋');
     if (/ラットプル|懸垂|チンニング|プルオーバー|プルダウン/.test(n)) t.push('広背筋');
     if (/デッドリフト/.test(n) && !/ルーマニアン/.test(n)) t.push('脊柱起立筋', '僧帽筋中部');
-    if (/サイドレイズ|サイドレイズ/.test(n)) t.push('三角筋中部');
+    if (/サイドレイズ|ラテラルレイズ/.test(n)) t.push('三角筋中部');
     if (muscle === '肩' && /リア|リバースペック|フェイスプル/.test(n)) t.push('三角筋後部');
     if (/ショルダープレス|オーバーヘッド/.test(n)) t.push('三角筋前部', '三角筋中部');
     if (/ベンチ|チェスト|プレス|ディップス|フライ|ペック/.test(n) && muscle === '胸') t.push('大胸筋');
-    if (muscle === '脚') t.push(/カール|ルーマニアン/.test(n) ? 'ハムストリング' : /カーフ/.test(n) ? 'ふくらはぎ' : /アブダクター/.test(n) ? '中臀筋' : '大腿四頭筋');
+    if(muscle==='胸' && /インクライン|大胸筋上部|上部チェスト/.test(n) && !/デクライン/.test(n)) t.push('大胸筋上部');
+    if(muscle==='脚'||muscle==='足'||muscle==='臀筋'||muscle==='お尻') {
+      if(/アブダク|外転/.test(n)) t.push('中臀筋');
+      else if(/アダク|内転/.test(n)) t.push('内転筋');
+      else if(/ヒップスラスト|グルート|ヒップリフト|ヒップエクステンション|キックバック/.test(n)) t.push('大臀筋');
+      else if(/ルーマニアン|スティッフ|デッドリフト/.test(n)) t.push('ハムストリング','大臀筋');
+      else if(/スクワット|ランジ|レッグプレス|ステップアップ/.test(n)) t.push('大腿四頭筋','大臀筋');
+      else if(/レッグカール/.test(n)) t.push('ハムストリング');
+      else if(/カーフ/.test(n)) t.push('ふくらはぎ');
+      else if(/レッグエクステンション/.test(n)) t.push('大腿四頭筋');
+      else t.push(muscle==='足'?'脚':muscle==='お尻'?'臀筋':muscle);
+    }
     if (!t.length && muscle) t.push(muscle);
-    return [...new Set(t)];
+    return withGroups(t);
   }
   const HEAVY = /ベンチプレス$|^スクワット|^デッドリフト|ハックスクワット|レッグプレス$|Tバーロー|ベントオーバーロウ$/;
   const COMPOUND = /ベンチ|スクワット|デッド|プレス|ロウ|ロー|ローイング|懸垂|チンニング|ディップス|ラットプル|プルダウン|シュラッグ|ランジ|ブルガリアン/;
@@ -87,7 +115,7 @@
     const own = (coach && coach.cfg && ex && coach.cfg[ex.id]) || {};
     const c = Object.assign({ kind: k, repMin: d.repMin, repMax: d.repMax, sets: d.sets, rest: d.rest, lt, uni: uniOf(ex), form: '', tempo: '', cue: '' }, own);
     if (c.inc == null) c.inc = inferInc(logs || [], ex && ex.id, c.lt);
-    c.targets = (own.targets && own.targets.length) ? own.targets : targetsOf(ex && ex.name, ex && ex.muscle);
+    c.targets = exerciseTargets(ex,coach);
     return c;
   }
 
@@ -199,13 +227,13 @@
     for (const d of Object.keys(dp).sort()) out[dp[d]] = d;
     return out;
   }
-  function weekly(logs, exMap, today, days) {
+  function weekly(logs, exMap, today, days, coach) {
     const from = addDays(today, -(days - 1)); const sets = {}, vol = {}, dates = new Set(), tg = {};
     for (const l of logs) {
       if (l.date < from || l.date > today) continue;
       const e = exMap[l.exId]; if (!e) continue; const n = workSets(l).length; if (!n) continue;
       const m = PART_MUSCLE[e.muscle] || e.muscle; sets[m] = (sets[m] || 0) + n; vol[m] = (vol[m] || 0) + volume(l, { lt: loadTypeOf(e), uni: uniOf(e) }); dates.add(l.date);
-      for (const t of targetsOf(e.name, e.muscle)) tg[t] = (tg[t] || 0) + n;
+      for (const t of exerciseTargets(e,coach)) tg[t] = (tg[t] || 0) + n;
     }
     return { from, to: today, sessions: dates.size, sets, volume: vol, targets: tg };
   }
@@ -261,7 +289,7 @@
     const logs = o.logs || [], exList = o.exercises || [], coach = o.coach || {}, today = o.date;
     const exMap = Object.fromEntries(exList.map(e => [e.id, e]));
     const rtMap = Object.fromEntries((o.routines || coach.rt || []).map(r => [r.id, r.name]));
-    const ck = o.checkin || {}; const focus = (coach.focus && coach.focus.length) ? coach.focus : DEFAULT_FOCUS;
+    const ck = o.checkin || {}; const focus = focusOf(coach);
     const np = o.part ? { part: o.part, why: '選んだ部位' } : nextPart(logs, exMap, rtMap, today, ck.sore);
     const part = np.part;
     // ChatGPTで本人が決めたメニュー（その日 or 日付なしで未使用・同じ部位）を優先
@@ -274,7 +302,7 @@
       const score = {}, pos = {}, from = addDays(today, -120);
       const byDate = {};
       for (const l of logs) {
-        const e = exMap[l.exId]; if (!e || partOfEntry(l, exMap, rtMap) !== part || !workSets(l).length) continue;
+        const e = exMap[l.exId]; if (!e || l.date>today || partOfEntry(l, exMap, rtMap) !== part || !workSets(l).length) continue;
         const w = l.date >= from ? 3 : 1; score[l.exId] = (score[l.exId] || 0) + w;
         (byDate[l.date] || (byDate[l.date] = [])).push(l);
       }
@@ -282,20 +310,53 @@
       const avgPos = id => { const p = pos[id] || [0.5]; return p.reduce((x, y) => x + y, 0) / p.length; };
       let n = N_BY_TIME[ck.time || 0] || 6; if (ck.cond === 4) n = Math.max(2, n - 1);
       let ids = Object.keys(score).sort((a, b) => score[b] - score[a]);
-      // 重点部位を必ず1種目は入れる（背中＝広背筋・僧帽筋中部／肩＝三角筋中部・後部・僧帽筋上部）
-      const need = focus.filter(f => ids.length && exList.some(e => (PART_MUSCLE[e.muscle] || e.muscle) === part && targetsOf(e.name, e.muscle).includes(f)));
-      const chosen = ids.slice(0, n);
-      for (const f of need) {
-        if (chosen.some(id => targetsOf(exMap[id].name, exMap[id].muscle).includes(f))) continue;
-        const cand = ids.find(id => !chosen.includes(id) && targetsOf(exMap[id].name, exMap[id].muscle).includes(f));
-        if (cand) { if (chosen.length >= n) chosen.splice(chosen.length - 1, 1, cand); else chosen.push(cand); }
+      // 枠を先に確保。履歴がない種目は、必要な部位の候補がほかにない時だけ使う。
+      const pool=[...new Set([...ids,...exList.filter(e=>(PART_MUSCLE[e.muscle]||e.muscle)===part).map(e=>e.id)])];
+      const get=id=>exerciseTargets(exMap[id],coach);
+      const names=new Set(), chosen=[];
+      const select=id=>{
+        if(id==null || chosen.length>=n || names.has(exMap[id].name))return;
+        chosen.push(id); names.add(exMap[id].name);
+      };
+      const recent=weekly(logs,exMap,today,7,coach).targets;
+      const slots={
+        '胸':[['大胸筋上部']],
+        '背中':[['僧帽筋中部'],['広背筋']],
+        '肩':[['三角筋中部'],['三角筋後部'],['僧帽筋上部']],
+        '脚':[['脚','大腿四頭筋'],['臀筋','大臀筋'],['脚','ハムストリング'],['臀筋','中臀筋']]
+      };
+      const wanted=(slots[part]||[]).filter(([t])=>focus.includes(t));
+      wanted.sort(([a],[b])=>(recent[a]||0)-(recent[b]||0));
+      for(const [group,detail] of wanted){
+        const available=pool.filter(id=>!names.has(exMap[id].name)&&get(id).includes(group));
+        const specific=available.filter(id=>detail?get(id).includes(detail):
+          group==='僧帽筋中部'? get(id).includes('広背筋'):
+          group==='広背筋'? !get(id).includes('僧帽筋中部'):
+          group==='僧帽筋上部'? /シュラッグ/.test(exMap[id].name):
+          group==='三角筋中部'? /サイドレイズ/.test(exMap[id].name):true);
+        if(detail && chosen.some(id=>get(id).includes(detail)))continue;
+        if(!specific.length && chosen.some(id=>get(id).includes(group)))continue;
+        select(specific[0]??available[0]);
       }
-      picks = chosen.sort((a, b) => avgPos(a) - avgPos(b)).map(id => ({ exId: id, name: exMap[id].name }));
+      const reserved=chosen.length;
+      for (const id of ids) {
+        if(chosen.length>=n)break;
+        select(id);
+      }
+      if(!chosen.length)pool.slice(0,n).forEach(select);
+      const priority=chosen.slice(0,reserved).sort((a,b)=>Number(!score[a])-Number(!score[b]));
+      const rest=chosen.slice(reserved).sort((a,b)=>avgPos(a)-avgPos(b));
+      picks=[...priority,...rest].map(id=>({exId:id,name:exMap[id].name}));
       // 本人が決めた「次回の目標」だけの時：いつものメニューの該当種目を置き換え、無い種目は後ろに足す
       if (plan && plan.mode === 'targets') for (const it of plan.items || []) {
         const id = it.exId || (exList.find(e => e.name === it.name) || {}).id || null;
         const hit = picks.find(p => (id && p.exId === id) || p.name === it.name);
         if (hit) hit.plan = it; else picks.push({ exId: id, name: it.name, plan: it });
+      }
+      while(picks.length>n) {
+        const index=picks.map(p=>!p.plan).lastIndexOf(true);
+        if(index<0)break;
+        picks.splice(index,1);
       }
     }
     const items = picks.map((p, i) => {
@@ -392,8 +453,8 @@
     return {
       today, lastSession: lastD ? sess(lastD) : null, recentSessions: dates.slice(-6).reverse().map(d => ({ date: d, part: dp[d] || '' })),
       lastByPart: lastByPart(logs, exMap, rtMap), next: menu,
-      focus: (coach.focus && coach.focus.length) ? coach.focus : DEFAULT_FOCUS,
-      week7: weekly(logs, exMap, today, 7), month30: weekly(logs, exMap, today, 30),
+      focus: focusOf(coach),
+      week7: weekly(logs, exMap, today, 7, coach), month30: weekly(logs, exMap, today, 30, coach),
       growth30: growth(logs, exMap, today, 30), stalls: stalls(logs, exMap, today),
       recentByEx: Object.fromEntries(Object.entries(recentEx).map(([id, v]) => [(exMap[id] || {}).name || id, v])),
       prs, policies: coach.policies || [], sessions: coach.sessions || [],
@@ -412,7 +473,7 @@
         kind:j.kind,assessment:j.reason.replace(/^前回/,'今回')};
     });
   }
-  const API = { sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
+  const API = { focusOf, sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.COACH = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -21,7 +21,7 @@
     const c = settings.coach || (settings.coach = {});
     c.v = 1; c.cfg = c.cfg || {}; c.plans = c.plans || []; c.policies = c.policies || []; c.sessions = c.sessions || [];
     c.callRows = c.callRows || []; c.callResolved = c.callResolved || {}; c.imported = c.imported || {};
-    c.focus = (c.focus && c.focus.length) ? c.focus : C.DEFAULT_FOCUS.slice();
+    c.focus = C.focusOf(c);
     c.profile = Object.assign({ height: 177, birth: '1993-01-28' }, c.profile || {});
     c.checkin = c.checkin || {};
     c.rt = (typeof routines !== 'undefined' ? routines : []).map(r => ({ id: r.id, name: r.name }));   // PCで部位名を引くため
@@ -100,6 +100,7 @@
     const c = coach(), today = todayStr(), a = c.active;
     const ck = c.checkin.date === today ? c.checkin : {};
     const m = a ? a.menu : menuFor(today, ck);
+    const emphasis=[...new Set(m.items.flatMap(it=>it.focus||[]))];
     const done = a ? m.items.filter(it => (a.state[it.key || it.order] || {}).done).length : 0;
     const chip = (grp, val, label, on) => `<button class="cc-chip${on ? ' on' : ''}" data-ck="${grp}" data-v="${val}">${label}</button>`;
     const conds = [[1, '絶好調'], [2, '普通'], [3, '疲れている'], [4, 'かなり疲れている']];
@@ -118,6 +119,7 @@
       <div class="cc-eyebrow">${a?'トレーニング中':report?'追加メニュー':'今日のメニュー'}　/　${m.items.length} 種目</div>
       <div class="cc-head"><div><div class="cc-part">${esc(m.part)}<span>の日</span></div><div class="cc-why">${esc(m.why || '')}${m.planId ? (m.planMode === 'targets' ? '・本人が決めた次回目標あり' : '・ChatGPTで決めたメニュー') : ''}</div></div>
         ${a ? `<div class="cc-prog">${done}/${m.items.length}<span>種目</span></div>` : ''}</div>
+      ${emphasis.length?`<div class="focus97"><b>重点</b>${emphasis.map(f=>`<span>${esc(f)}</span>`).join('')}</div>`:''}
       ${a ? '' : `<details class="cc-ck"${(ck.cond || ck.time != null || sore.length) ? ' open' : ''}><summary>体調・時間・筋肉痛を調整</summary>
         <div class="cc-ckrow"><b>体調</b>${conds.map(([v, l]) => chip('cond', v, l, ck.cond === v)).join('')}</div>
         <div class="cc-ckrow"><b>時間</b>${times.map(([v, l]) => chip('time', v, l, ck.time === v)).join('')}</div>

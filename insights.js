@@ -45,18 +45,27 @@
   }
   function report(end){
     const a=week(end),b=week(C.addDays(end,-7));
-    const focus=(settings.coach?.focus?.length?settings.coach.focus:C.DEFAULT_FOCUS);
-    const count=(w,t)=>sets(w.entries.filter(l=>exObj(l.exId)&&C.cfgFor(exObj(l.exId),settings.coach||{},logs).targets.includes(t)));
+    const focus=C.focusOf(settings.coach);
+    const targets=l=>C.cfgFor(exObj(l.exId),settings.coach||{},logs).targets;
+    const forTarget=(entries,t)=>entries.filter(l=>exObj(l.exId)&&targets(l).includes(t));
     const rows=focus.map(t=>{
-      const n=count(a,t),old=count(b,t);
-      return `<div class="v6-row"><b>${safe(t)}</b><span>${n} セット　${diff(n,old)}</span></div>`;
+      const entries=forTarget(a.entries,t);
+      const n=sets(entries),old=sets(forTarget(b.entries,t));
+      const byName=new Map();
+      for(const l of entries) {
+        const name=exName(l.exId);
+        byName.set(name,(byName.get(name)||0)+actual(l).length);
+      }
+      const names=[...byName].map(([name,k])=>safe(name)+' × '+k).join('、');
+      return `<details class="target97"><summary><b>${safe(t)}</b><span>${n} セット</span><em>${old===n?'±0':diff(n,old)}</em></summary>
+        <p>${names||'直近7日の本番記録なし'}<br>前の7日間　${old}セット</p></details>`;
     }).join('');
     const change=(key,unit)=>a[key]==null||b[key]==null?'比較待ち':diff(a[key],b[key])+unit;
     return `<section class="cc-home v6-week"><div class="cc-eyebrow">直近7日間　${md(C.addDays(end,-6))} – ${md(end)}</div>
       <div class="ar-numbers">${metric('トレーニング',a.days,'日')}${metric('本番セット',sets(a.entries),'セット')}${metric('平均摂取量',number(a.kcal),'kcal')}${metric('平均タンパク質',number(a.protein),'g')}${metric('平均体重',number(a.kg),'kg')}${metric('平均体脂肪率',number(a.fat),'%')}</div>
       <p>食事 ${a.food}日分・体重 ${a.body}件の平均。未記録は除外。</p>
       <div class="v6-row"><b>前の7日間との差</b><span>体重 ${change('kg',' kg')}<br>食事 ${change('kcal',' kcal')}</span></div>
-      <details class="v6-review"><summary>重点部位の推移<span>本番数・前週差</span></summary>${rows}<p>1種目で複数の部位を鍛える場合は、それぞれに加算します。</p></details></section>`;
+      </section><section class="cc-home priority97"><div class="cc-eyebrow">重点${focus.length}部位　／　直近7日間</div><div class="v6-row"><small>タップで種目の内訳</small><span>本番数　　前週差</span></div>${rows}<p>種目から推定。アップは除外し、脚と臀筋の両方を使う種目は両方に加算。全体のセット数は重複なし。</p></section>`;
   }
   function silhouette(back,colors){
     const path=(name,d)=>`<path d="${d}" fill="${colors[name]}" stroke="#12332b" stroke-width="1.3"/>`;

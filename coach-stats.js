@@ -20,12 +20,12 @@
   }
   function bars(rows, focus) {
     const mx = Math.max(1, ...rows.map(r => r[1]));
-    return `<div class="cs-bars">${rows.map(r => `<div class="cs-bar"><span>${esc(r[0])}</span><i class="${focus && focus.includes(r[0]) ? 'f' : ''}" style="width:${Math.max(2, r[1] / mx * 100)}%"></i><b>${r1(r[1])}</b></div>`).join('')}</div>`;
+    return `<div class="cs-bars">${rows.map(r => `<div class="cs-bar"><span>${esc(r[0])}</span><i class="${focus && focus.includes(r[0]) ? 'f' : ''}" style="width:${r[1]>0?Math.max(2, r[1] / mx * 100):0}%"></i><b>${r1(r[1])}</b></div>`).join('')}</div>`;
   }
   function html() {
     const today = todayStr(); const from = per ? C.addDays(today, -per + 1) : '0000';
     const exMap = Object.fromEntries(exercises.map(e => [e.id, e]));
-    const coach = settings.coach || {}; const focus = (coach.focus && coach.focus.length) ? coach.focus : C.DEFAULT_FOCUS;
+    const coach = settings.coach || {}; const focus = C.focusOf(coach);
     const inP = logs.filter(l => l.date >= from && l.date <= today && C.workSets(l).length);
     const used = [...new Set(inP.map(l => l.exId))].filter(id => exMap[id]);
     const lastOf = id => inP.filter(l => l.exId === id).map(l => l.date).sort().pop() || '';
@@ -51,7 +51,7 @@
     const wkRows = Object.keys(wk).sort().slice(-12).map(w => [w.slice(5).replace('-', '/') + '〜', wk[w]]);
     // 部位・重点部位の週あたりセット数
     const days = per || Math.max(7, C.dayDiff(logs.map(l => l.date).sort()[0] || today, today) + 1);
-    const W = C.weekly(logs, exMap, today, days); const k = 7 / days;
+    const W = C.weekly(logs, exMap, today, days, coach); const k = 7 / days;
     const musRows = Object.entries(W.sets).sort((a, b) => b[1] - a[1]).map(([m, n]) => [m, n * k]);
     const tgRows = focus.map(f => [f, (W.targets[f] || 0) * k]);
     // 自己ベスト・最終日・前月比・停滞
