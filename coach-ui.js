@@ -552,7 +552,7 @@
       log = {id:uid(), date:x.date, at:x.at, exId:ex.id, sid:'call-'+x.date, callImport:true, lt:x.lt, sets:[], warm:[]};
       logs.push(log);
     }
-    const a = x.warm ? log.warm : log.sets;
+    const a = x.warm ? (log.warm ||= []) : log.sets;
     if (!a.some(s=>s.callId===x.id)) a.push({w:x.w,r:x.r,t:x.at,callId:x.id,...(x.lt==='bw'?{bw:true}:{})});
     c.callResolved[x.id]='saved';
     return true;
@@ -567,14 +567,25 @@
       const i=c.callRows.findIndex(y=>y.id===x.id);
       if (i<0) { c.callRows.push(x); changed=true; }
       else if (JSON.stringify(c.callRows[i])!==JSON.stringify(x)) { c.callRows[i]=x; changed=true; }
-      if (x.confirmed===true && recordCall(x)) changed=true;
+      // 音声カウントも通常の履歴へ。編集中のセットは次回受信時に追加する。
+      if (!x.unknown && typeof x.warm==='boolean' && Object.hasOwn(LT,x.lt) &&
+          !logs.some(l=>l.id===editId && l.date===x.date && l.exId===callMatch(x)?.id) &&
+          recordCall(x)) changed=true;
     }
-    if (changed) { persist(); queueBrain('call'); if (tab==='log') renderLog(true); }
+    if (changed) {
+      persist(); queueBrain('call');
+      if (tab==='log') renderLog(true);
+      else if (tab==='history') renderHistory();
+      else if (tab==='stats' && !document.querySelector('#view input:focus')) renderStats();
+    }
   }
   function callCard() {
     const c=coach(), rows=c.callRows.filter(x=>!c.callResolved[x.id]&&!hasManual(x));
-    if (!rows.length) return '';
-    return '<details class="cc-imp" style="display:block"><summary>通話から自動保存　'+esc(rows.at(-1).date)+' ほか計'+rows.length+'件</summary><p>音声カウントは集計外です。正しいセットだけ確定できます。</p>'+
+    const latest=logs.filter(l=>l.callImport).map(l=>l.date).sort().at(-1);
+    const count=logs.filter(l=>l.callImport && l.date===latest).reduce((n,l)=>n+l.sets.length+(l.warm||[]).length,0);
+    const saved=count ? '<p class="cc-why">通話から自動記録　'+esc(latest)+'・'+count+'セット（アップ含む）<br>訂正は「履歴」で種目をタップ</p>' : '';
+    if (!rows.length) return saved;
+    return saved+'<details class="cc-imp" style="display:block"><summary>通話の未集計分　'+esc(rows.at(-1).date)+' ほか計'+rows.length+'件</summary><p>種目や数値などが不明な分だけ、ここで補えます。</p>'+
       rows.slice().reverse().map(x=>{
         const weight=x.lt==='bw'?'自重':(LT[x.lt]||'')+(x.w==null?'重量不明':fmtW(x.w)+'kg');
         const info=x.unknown?'実施・数値不明':(x.warm==null?'区分不明':x.warm?'アップ':'本番')+' '+weight+' × '+(x.r||'—')+'回';
@@ -600,6 +611,10 @@
     }
     persist(); renderLog(true); sendBrain('manual');
   }
+  // v93で端末に保存済みのセットも一度だけ集計。訂正・削除後も解決済みIDは保持する。
+  window.addEventListener('load', () => {
+    if (settings.coach?.callRows?.length) receiveCalls(settings.coach.callRows.slice());
+  });
   function resumeCalls() { if(navigator.onLine && !document.hidden) pullBrain(); }
   window.addEventListener('online',resumeCalls);
   document.addEventListener('visibilitychange',resumeCalls);

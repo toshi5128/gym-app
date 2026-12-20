@@ -1091,7 +1091,7 @@
 <script>
 /* アプリの版。deploy.sh が sw.js の atlas-vN と一緒に自動で書き換える。
    画面に出しておかないと「更新が届いているのか」を誰も判断できない。 */
-const APP_VER='atlas-v93';
+const APP_VER='atlas-v94';
 
 /* ============ アイコン ============ */
 const IC={
@@ -2058,8 +2058,8 @@ function saveDraft(){
   // 既存記録の編集
   if(editId){
     const l=logs.find(x=>x.id===editId);
-    if(l){ l.exId=draftExId; l.sets=sets; l.rtId=selRt; if(lastRir!=null)l.rir=lastRir; else delete l.rir; if(warm.length)l.warm=warm; else delete l.warm; }
-    editId=null; saveAll(); toast('更新しました'); clearDraft(); renderLog(); return;
+    if(l){ l.exId=draftExId; l.sets=sets; if(!l.callImport) l.rtId=selRt; if(lastRir!=null)l.rir=lastRir; else delete l.rir; if(warm.length)l.warm=warm; else delete l.warm; }
+    editId=null; saveAll(); if(l?.callImport) window.ATLAS_COACH?.sendBrain('manual'); toast('更新しました'); clearDraft(); renderLog(); return;
   }
   // 新規追加（対象日 workDate に記録）
   const before=bestBefore(draftExId);
@@ -2179,7 +2179,7 @@ function renderHistory(){
   wireCal();
   v.querySelectorAll('[data-pid]').forEach(t=>t.onclick=ev=>{ ev.stopPropagation(); openPhoto(t.dataset.pid); });
   v.querySelectorAll('.htap').forEach(it=>it.onclick=()=>{ const l=logs.find(x=>x.id===it.dataset.hid);
-    workDate=it.dataset.hd; selRt=l?.rtId||null; if(l){ draftExId=l.exId; draftSets=l.sets.map(s=>({w:s.w,r:s.r})); editId=l.id; } setTab('log'); window.scrollTo({top:0,behavior:'smooth'}); });
+    workDate=it.dataset.hd; selRt=l?.rtId||null; if(l){ setTab('log'); loadForEdit(l.id); } });
   v.querySelectorAll('[data-add]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); workDate=b.dataset.add; selRt=null; draftExId=null; clearDraft(); editId=null; setTab('log'); window.scrollTo({top:0,behavior:'smooth'}); });
 }
 
@@ -3797,9 +3797,9 @@ if('serviceWorker' in navigator){
     setInterval(()=>reg.update(), 60*60*1000); }).catch(()=>{}); });
 }
 </script>
-<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js／分析=coach-stats.js。AIは呼ばない -->
+<!-- ATLAS AI PERSONAL COACH（2026-12-19〜）：計算=coach-core.js（テスト tests/coach.test.js・PCの coach-cli.js と同じ1ファイル）／画面=coach-ui.js?v=94／分析=coach-stats.js。AIは呼ばない -->
 <script src="coach-core.js"></script>
-<script src="coach-ui.js"></script>
+<script src="coach-ui.js?v=94"></script>
 <script src="coach-stats.js"></script>
 <script src="https://toshi5128.github.io/ai-news/hayato-sync.js" defer></script><!-- ハヤトへ記録を渡す（合言葉がある端末だけ） -->
 </body>
