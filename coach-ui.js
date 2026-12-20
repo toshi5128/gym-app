@@ -116,13 +116,13 @@
       ${report && !a ? `<details class="ar-more"${moreOpen?' open':''}><summary>トレーニングを追加<span>＋</span></summary>` : ''}
       <section class="ar-plan${!report && !a?' ar-first':''}">
       ${!report && !a ? peakArt() : ''}
-      <div class="cc-eyebrow">${a?'トレーニング中':report?'追加メニュー':'今日のメニュー'}　/　${m.items.length} 種目</div>
+      <div class="cc-eyebrow">${a?'トレーニング中':report?'追加メニュー':'今日のメニュー'}　/　${m.items.length} 種目　${m.checkin?.time===0?"制限なし":(m.checkin?.time??60)+"分枠"}${m.minutes?"・約"+m.minutes+"分":""}</div>
       <div class="cc-head"><div><div class="cc-part">${esc(m.part)}<span>の日</span></div><div class="cc-why">${esc(m.why || '')}${m.planId ? (m.planMode === 'targets' ? '・本人が決めた次回目標あり' : '・ChatGPTで決めたメニュー') : ''}</div></div>
         ${a ? `<div class="cc-prog">${done}/${m.items.length}<span>種目</span></div>` : ''}</div>
       ${emphasis.length?`<div class="focus97"><b>重点</b>${emphasis.map(f=>`<span>${esc(f)}</span>`).join('')}</div>`:''}
       ${a ? '' : `<details class="cc-ck"${(ck.cond || ck.time != null || sore.length) ? ' open' : ''}><summary>体調・時間・筋肉痛を調整</summary>
         <div class="cc-ckrow"><b>体調</b>${conds.map(([v, l]) => chip('cond', v, l, ck.cond === v)).join('')}</div>
-        <div class="cc-ckrow"><b>時間</b>${times.map(([v, l]) => chip('time', v, l, ck.time === v)).join('')}</div>
+        <div class="cc-ckrow"><b>時間</b>${times.map(([v, l]) => chip('time', v, l, (ck.time ?? 60) === v)).join('')}</div>
         <div class="cc-ckrow"><b>筋肉痛</b>${C.PARTS.concat(['腕']).map(p => chip('sore', p, p, sore.includes(p))).join('')}</div>
         <div class="cc-ckrow"><b>部位</b>${C.PARTS.map(p => chip('part', p, p, ck.part === p)).join('')}${ck.part ? chip('part', '', '自動', false) : ''}</div></details>`}
       <div class="cc-actions">${a
@@ -211,6 +211,7 @@
   function recordSet(reps) {
     const a = coach().active, it = cur(); if (!a || !it) return;
     const st = stOf(it);
+    a.note99='';
     if (st.w == null && st.lt !== 'bw') {toast('重量を選択してから回数を記録してください'); return;}
     const w = st.w == null ? 0 : +st.w;
     const l = entryFor(it, true);
@@ -263,7 +264,7 @@
       const l = entryFor(it, false); const nx = C.judge(l, cfgOf(it));
       return { exId: it.exId, name: it.name, sets: workCount(it), warm: (l.warm || []).length, vol: C.volume(l, cfgOf(it)), nextW: nx.w, nextR: nx.r, nextKind: nx.kind, form: l.form || '' };
     });
-    c.sessions.push({ id: a.sid, date: a.date, start: new Date(a.startedAt).toISOString(), end: new Date(end).toISOString(), mins, part: a.menu.part, checkin: a.menu.checkin || {}, planId: a.menu.planId || null, early: !!early, items, vol: items.reduce((x, i) => x + i.vol, 0) });
+    c.sessions.push({ id: a.sid, date: a.date, start: new Date(a.startedAt).toISOString(), end: new Date(end).toISOString(), mins, effort:a.effort||null, part: a.menu.part, checkin: a.menu.checkin || {}, planId: a.menu.planId || null, early: !!early, items, vol: items.reduce((x, i) => x + i.vol, 0) });
     if (c.sessions.length > 400) c.sessions.splice(0, c.sessions.length - 400);
     if (a.menu.planId) { const p = c.plans.find(p => p.id === a.menu.planId); if (p) { p.used = a.date; } }
     settings.sessionDur = settings.sessionDur || {}; settings.sessionDur[a.date] = (settings.sessionDur[a.date] || 0) + mins;
@@ -392,6 +393,7 @@
     d.innerHTML = `
       <div class="ct-top"><button data-a="min" aria-label="小さくする">‹ 戻る</button><div class="ct-top-m">${esc(a.menu.part)}・${elapsed}分・${a.idx + 1}/${its.length}種目</div><button data-a="camera" aria-label="端末内カメラ試験">映像試験</button><button data-a="mic" class="ct-mic${hasSpeech() ? '' : ' off'}" aria-label="音声で記録">声</button></div>
       ${resting ? `<div class="ct-rest"><div class="ct-rest-bar" id="ctRestBar"></div><div class="ct-rest-t" id="ctRestT">${mmss(a.restEndsAt - Date.now())}</div><div class="ct-rest-b"><button data-a="r15">+15秒</button><button data-a="r30">+30秒</button><button data-a="rskip">スキップ</button></div></div>` : ''}
+      ${a.note99?'<div class="note99" role="status">'+esc(a.note99)+'</div>':''}
       <div class="ct-ex">
         <div class="ct-name">${esc(it.name)}</div>
         <div class="ct-tg">${(it.targets || []).map(t => `<span class="${(it.focus || []).includes(t) ? 'f' : ''}">${esc(t)}</span>`).join('')}</div>
@@ -409,6 +411,10 @@
       <div class="ct-reps2">${small.map(r => `<button data-r="${r}">${r}</button>`).join('')}<button data-a="rother">他</button></div>
       ${sets.length || (l && l.warm && l.warm.length) ? `<div class="ct-eff"><span>今のセットの余力</span>${C.EFFORT.map(e => `<button data-eff="${e.k}" class="${effOn(sets[sets.length - 1], e) ? 'on' : ''}">${e.label}</button>`).join('')}</div>` : ''}
       <div class="ct-done">${l ? [...(l.warm || []).map(s => `<span class="w">アップ ${fmtW(s.w)}×${s.r}</span>`), ...sets.map((s, i) => `<span>${s.side ? (s.side === 'L' ? '左' : '右') : (i + 1)}　${fmtW(s.w)}×${s.r}${s.pain ? ' 痛' : ''}${s.fb ? ' 崩' : ''}${s.rir != null ? ' 余' + s.rir : ''}</span>`)].join('') : ''}</div>
+      <div class="session99">
+        <div><button data-a="spare">まだ余力ある</button><button data-a="tired">疲れてきた</button></div>
+        <small>残り ${a.menu.checkin?.time===0?'時間制限なし':Math.max(0,(a.menu.checkin?.time??60)-elapsed)+'分'}　声でも入力できます</small>
+      </div>
       <div class="ct-tools">
         <button data-a="same">前回と同じ</button><button data-a="warm" class="${a.warm ? 'on' : ''}">アップ記録</button><button data-a="side" class="${st.side ? 'on' : ''}">左右別</button>
         <button data-a="addset">セット追加</button><button data-a="delset">セット削除</button><button data-a="undo">取り消し</button>
@@ -438,6 +444,7 @@
     }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const k = b.dataset.a, inc = it.inc || 2.5;
+    if(k==='spare'||k==='tired')return adjustSession(k);
     if (k === 'min') { closeTraining(); renderLog(); return; }
     if (k === 'wm') st.w = Math.max(0, Math.round(((+st.w || 0) - inc) * 100) / 100);
     else if (k === 'wp') st.w = Math.round(((+st.w || 0) + inc) * 100) / 100;
@@ -499,15 +506,56 @@
     if (!SR) return toast('この端末のブラウザは音声入力に対応していません（ボタンで全部できます）');
     const rec = new SR(); rec.lang = 'ja-JP'; rec.interimResults = false; rec.maxAlternatives = 3;
     toast('どうぞ（例：8キロ12回／10回／休憩30秒追加）');
-    rec.onresult = ev => { const alts = [...ev.results[0]].map(x => x.transcript); for (const t of alts) if (voiceCmd(t)) return; toast('聞き取れませんでした：' + alts[0]); };
+    rec.onresult = ev => { const alts = [...ev.results[0]].map(x => x.transcript); for (const t of alts) if (voiceCmd(t)) {
+      const msg=coach().active?.note99;
+      if(msg&&/余力|余裕|いける|疲れ|きつい|しんどい|痛い/.test(t)&&window.speechSynthesis){
+        const voice=speechSynthesis.getVoices().find(v=>v.localService&&/^ja/i.test(v.lang));
+        if(voice){const speech=new SpeechSynthesisUtterance(msg);speech.voice=voice;speech.lang='ja-JP';speechSynthesis.speak(speech);}
+      }
+      return;
+    } toast('聞き取れませんでした：' + alts[0]); };
     rec.onerror = () => toast('音声が使えませんでした（ボタンで記録できます）');
     try { rec.start(); } catch (e) { }
+  }
+  function adjustSession(effort){
+    const a=coach().active,items=a.menu.items;
+    const elapsed=Math.ceil((Date.now()-a.startedAt)/60000);
+    const done=items.reduce((n,x)=>n+workCount(x),0);
+    const blocked=a.pain99||items.some(x=>doneSets(x).some(s=>s.pain||s.fb))||a.menu.checkin?.sore?.includes(a.menu.part);
+    const tired=effort==='tired'||a.effort==='tired'||a.menu.checkin?.cond>=3;
+    a.effort=blocked||tired?'tired':'spare';
+    const pending=items.filter(x=>!stOf(x).skip&&!stOf(x).done&&workCount(x)<stOf(x).sets);
+    if(tired&&!a.reduced){
+      for(const x of pending){
+        const st=stOf(x);
+        st.sets=Math.max(workCount(x),1,st.sets-1);
+        if(st.sets===workCount(x))st.done=true;
+      }
+      a.reduced=true;
+    }
+    const options=pending.length?pending.map(x=>({...x,sets:stOf(x).sets-workCount(x)})):
+      C.buildMenu({logs,exercises,routines,extra:true,coach:{...coach(),plans:[]},part:a.menu.part,date:a.date,checkin:{time:0}})
+        .items.filter(x=>!items.some(y=>y.name===x.name||y.exId===x.exId));
+    const result=C.advice({effort:a.effort,elapsed,limit:a.menu.checkin?.time??60,done,blocked,options,added:a.extra99});
+    const x=result.pick;
+    if(x&&!pending.length){
+      x.sets=result.sets;x.key='k'+items.length;x.order=items.length+1;
+      items.push(x);a.state[x.key]={w:x.w,sets:x.sets,side:!!x.uni,lt:x.lt,form:x.form||'',done:false,skip:false};
+      a.idx=items.length-1;a.warm=false;a.extra99=true;
+    }
+    a.note99=(x?(pending.length?'残りの予定から提案　':'追加　'):'')+result.note;
+    persist();paint();
+    document.querySelector('.note99')?.scrollIntoView({block:'nearest'});
+    return true;
   }
   function voiceCmd(t) {
     const s = String(t).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s/g, '');
     const kanji = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
     const n = x => +x || kanji[x] || null;
     const a = coach().active, it = cur(); if (!a) return false; const st = stOf(it);
+    if(/痛い|痛み|違和感/.test(s)){a.effort='tired';a.pain99=true;a.note99='追加せず、今の種目を中止しましょう。';a.reduced=true;persist();paint();return true;}
+    if(/^(?:もう|かなり|ちょっと|今日は|まだ|全然)?(?:疲れた|疲れてきた|きつい|しんどい|(?:余力|余裕)(?:が|は)?ない)[。！!]*$/.test(s))return adjustSession('tired');
+    if(/^(?:まだ|全然|まだまだ|まだ全然)?(?:余力(?:が|は)?ある|余裕(?:が|は)?ある|いける|行ける)[よ。！!]*$/.test(s))return adjustSession('spare');
     let m;
     if (/休憩/.test(s) && (m = s.match(/(\d+)秒/))) { addRest(+m[1]); return true; }
     if (/スキップ/.test(s) && /休憩/.test(s)) { stopRest(); persist(); paint(); return true; }
@@ -669,6 +717,16 @@
       if(!j) return syncError(status===429?'ももの接続制限中。時間を置いてください':'受信を再試行します');
       setBst({pc:j,pcAt:nowIso()});
       if(lagging(j)) return syncError('端末の履歴が少ないため送信を保留。ログインと履歴を確認してください');
+      if(Array.isArray(j.policies)){
+        const c=coach();let changed=false;
+        for(const row of j.policies){
+          const f=row?.atlasFeedback;
+          if(!f||!/^\d{4}-\d\d-\d\d$/.test(f.date)||!['spare','tired'].includes(f.effort))continue;
+          c.feedback ||= {};
+          if(JSON.stringify(c.feedback[f.date])!==JSON.stringify(f)){c.feedback[f.date]=f;changed=true;}
+        }
+        if(changed){persist();if(tab==='log')renderLog(true);}
+      }
       if (Array.isArray(j.videoCandidates)) receiveCalls(j.videoCandidates);
       if(bst().sig===curSig())setBst({err:''});
       if (Array.isArray(j.plans) && j.plans.length) {

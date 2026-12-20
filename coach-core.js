@@ -171,6 +171,9 @@
     const bwx = ws.some(s => s.bw);
     if (pain) return { kind: 'pain', w: topW, r: cfg.repMin, sets: cfg.sets, reason: '前回「痛みあり」。重さは上げない（痛みが続くなら種目を替えるか休む）' };
     if (bwx) { const r = Math.min(cfg.repMax, Math.max(...reps) + 1); return { kind: 'rep', w: topW, r, sets: cfg.sets, bw: true, reason: '自重は回数を伸ばす' }; }
+    if(!fb && !allMax && !bwx && reps.length>=cfg.sets && top.every(s=>s.rir>=3 && s.r>=cfg.repMin)){
+      return {kind:'rep',w:topW,r:Math.min(cfg.repMax,Math.min(...reps)+2),sets:cfg.sets,reason:'前回は各セットで3回以上の余裕。重量は保ち、上限まで最大2回追加'};
+    }
     if (allMax && !fb) { const w = r2(topW + cfg.inc); return { kind: 'up', w, r: cfg.repMin, sets: cfg.sets, reason: `前回 ${topW}kg で全セット${cfg.repMax}回に到達 → 最小の刻み(+${cfg.inc}kg)で上げる` }; }
     if (allMax && fb) return { kind: 'hold', w: topW, r: cfg.repMax, sets: cfg.sets, reason: '上限回数には届いたがフォームが崩れた → 同じ重さできれいに' };
     if (under >= Math.ceil(reps.length / 2)) {
@@ -294,9 +297,17 @@
     const logs = o.logs || [], exList = o.exercises || [], coach = o.coach || {}, today = o.date;
     const exMap = Object.fromEntries(exList.map(e => [e.id, e]));
     const rtMap = Object.fromEntries((o.routines || coach.rt || []).map(r => [r.id, r.name]));
-    const ck = o.checkin || {}; const focus = focusOf(coach);
+    const ck = {time:60,...(o.checkin||{})}; ck.time ??= 60; const focus = focusOf(coach);
     const np = o.part ? { part: o.part, why: '選んだ部位' } : nextPart(logs, exMap, rtMap, today, ck.sore);
     const part = np.part;
+    const prev = lastByPart(logs.filter(l=>l.date<today && workSets(l).length),exMap,rtMap)[part];
+    const session=(coach.sessions||[]).slice().reverse().find(x=>x.part===part && x.date===prev);
+    const signal=prev && dayDiff(prev,today)<=28 && (session?.effort ? session : coach.feedback?.[prev]);
+    const previous=logs.filter(l=>l.date===prev&&partOfEntry(l,exMap,rtMap)===part).flatMap(workSets);
+    const tired=signal?.effort==='tired'||(signal && previous.some(s=>s.pain||s.fb));
+    const fresh=signal?.effort==='spare' && !tired && !(ck.cond>=3) && !ck.sore?.length;
+    const short=fresh && signal.mins>0 && signal.mins+10<=(ck.time||60);
+    if(tired) ck.cond=4;
     // ChatGPTで本人が決めたメニュー（その日 or 日付なしで未使用・同じ部位）を優先
     const plan = (coach.plans || []).map(p=>({...p,items:(p.items||[]).filter(it=>
       !isCalf(it,coach)&&!isCalf(exMap[it.exId]||exList.find(e=>e.name===it.name),coach)
@@ -345,12 +356,17 @@
         if(!specific.length && chosen.some(id=>get(id).includes(group)))continue;
         select(specific[0]??available[0]);
       }
+      if(short && part==='脚' && !chosen.some(id=>/レッグプレス/.test(exMap[id].name))){
+        const press=pool.find(id=>/^レッグプレス/.test(exMap[id].name));
+        if(press!=null && chosen.length<n)select(press);
+      }
       const reserved=chosen.length;
       for (const id of ids) {
         if(chosen.length>=n)break;
         select(id);
       }
       if(!chosen.length)pool.slice(0,n).forEach(select);
+      if((short||o.extra) && chosen.length<n) pool.filter(id=>get(id).some(t=>focus.includes(t))).forEach(select);
       const priority=chosen.slice(0,reserved).sort((a,b)=>Number(!score[a])-Number(!score[b]));
       const rest=chosen.slice(reserved).sort((a,b)=>avgPos(a)-avgPos(b));
       picks=[...priority,...rest].map(id=>({exId:id,name:exMap[id].name}));
@@ -375,8 +391,9 @@
       let sets = cfg.sets, w = j.w, kind = j.kind, reason = j.reason;
       if (p.plan && p.plan.lt) cfg.lt = p.plan.lt;
       if (p.plan && p.plan.w != null) { w = p.plan.w; reason = plan.mode === 'targets' ? `本人が決めた次回目標（${plan.source || ''}）` : '本人が決めたメニュー（ChatGPTで採用）'; kind = 'plan'; }
-      if (ck.cond === 3 && cfg.kind !== 'heavy') sets = Math.max(2, sets - (i >= 3 ? 1 : 0));
-      if (ck.cond === 4) { sets = Math.max(2, sets - 1); if (kind === 'up') { w = j.w != null ? r2(j.w - cfg.inc) : w; kind = 'hold'; reason = 'かなり疲れている日 → 増量は次回に回す'; } }
+      if(ck.cond===3 && !plan)sets=Math.max(1,sets-(i>=2?1:0));
+      if(ck.cond>=3 && kind==='rep' && le.same){kind='hold';j.r=cfg.repMin;reason='疲労を考慮して回数の上積みは保留';}
+      if (ck.cond === 4) { sets = Math.max(1, sets - 1); if (kind === 'up') { w = j.w != null ? r2(j.w - cfg.inc) : w; kind = 'hold'; reason = 'かなり疲れている日 → 増量は次回に回す'; } }
       if (ck.time === 30) sets = Math.min(sets, 3);
       const sore = (ck.sore || []).map(s => PART_MUSCLE[s] || s);
       if (sore.includes(PART_MUSCLE[ex.muscle] || ex.muscle) && kind === 'up') { kind = 'hold'; w = j.w != null ? r2(j.w - cfg.inc) : w; reason = 'この部位に筋肉痛 → 増量しない'; }
@@ -398,7 +415,31 @@
         otherCond: le.other ? { date: le.other.date, form: le.other.form || '', lt: le.other.lt || '' } : null,
       };
     });
-    return { date: today, part, why: np.why, planId: plan ? plan.id : null, planFrom: plan ? plan.source : null, planMode: plan ? (plan.mode || 'full') : null, checkin: ck, focus, items };
+    const message=tired?'前回は疲労が強め。セットを減らし増量は保留':fresh?'前回は余力あり'+(signal.mins?'（'+signal.mins+'分）':'')+'。重点種目を優先':'';
+    // 準備5分、移動とアップ各種目2分、左右別は両側分を見込む
+    const estimate=()=>5+items.reduce((sum,x)=>sum+2+Math.ceil((x.sets*(x.uni?90:50)+Math.max(0,x.sets-1)*x.rest)/60),0);
+    if(!plan && ck.time && ck.time>=30){
+      while(estimate()>ck.time && items.some(x=>x.sets>2))items.slice().reverse().find(x=>x.sets>2).sets--;
+      while(estimate()>ck.time && items.length>1)items.pop();
+    }
+    if(fresh && !plan && ck.time>=45 && items.length){
+      const more=items.find(x=>x.focus.length && x.last && x.judge==='hold' && x.sets<4 && !x.reason.includes('崩れ'));
+      if(more && short && items.reduce((n,x)=>n+x.sets,0)<previous.length+3){more.sets++; if(estimate()>ck.time)more.sets--;else more.reason+='・前回の余力から1セット追加';}
+    }
+    if(fresh && !plan && !o.extra && previous.length>=6){
+      const cap=previous.length+(short?3:1);
+      while(items.reduce((s,x)=>s+x.sets,0)>cap){
+        const extra=items.find(x=>x.sets>3);
+        if(extra)extra.sets--;
+        else if(items.length>4)items.pop();
+        else {
+          const last=items.slice().reverse().find(x=>x.sets>2);
+          if(!last)break;
+          last.sets--;
+        }
+      }
+    }
+    return { date: today, part, minutes:estimate(), why: [np.why,message].filter(Boolean).join('。'), planId: plan ? plan.id : null, planFrom: plan ? plan.source : null, planMode: plan ? (plan.mode || 'full') : null, checkin: ck, focus, items };
   }
 
   /* ---------- ChatGPTで決めたメニューの文（アプリへの貼り付け・PCの取り込みで共通） ---------- */
@@ -480,7 +521,18 @@
         kind:j.kind,assessment:j.reason.replace(/^前回/,'今回')};
     });
   }
-  const API = { focusOf, sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
+  function advice({effort,elapsed,limit=60,done,blocked,options,added}){
+    if(blocked)return {note:'痛みやフォームの乱れがあるため追加せず、ここで休みましょう。'};
+    if(effort==='tired')return {note:'追加は見送り。残りのセットを減らし、つらければ終了しましょう。'};
+    if(!done)return {note:'まず予定の本番セットを始めましょう。'};
+    if(added||done>=18)return {note:'今日はここまで。余力を次回のメニューに反映します。'};
+    const pick=options.find(x=>x.judge!=='pain' && x.judge!=='review' && x.focus?.length &&
+        (!limit||elapsed+Math.ceil((x.rest+(x.uni?180:100))/60)+3<=limit));
+    if(!pick)return {note:'残り時間と種目を考慮して追加は見送り。休憩を短縮する必要はありません。'};
+    const sets=Math.min(2,18-done,pick.sets);
+    return {pick,sets,note:pick.name+'　'+pick.repMin+'〜'+pick.repMax+'回 × '+sets+'セット目安。休憩'+pick.rest+'秒。無理なくできる重さで。'};
+  }
+  const API = { advice, focusOf, sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.COACH = API;
 })(typeof window !== 'undefined' ? window : globalThis);
