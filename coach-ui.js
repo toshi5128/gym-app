@@ -761,6 +761,20 @@
     c.callResolved[x.id]='saved';
     return true;
   }
+  // 未登録でも通話から自動登録する種目（この2つの胸の種目だけ）。IDは固定＝別の端末と同期しても二重にならない。
+  const CALL_CHEST = { 'インクラインダンベルプレス':'incdbp', 'ケーブルフライ':'cablefly' };
+  function recordReceived(x) {
+    const id = Object.hasOwn(CALL_CHEST,x.name) ? CALL_CHEST[x.name] : null;
+    if (!id) return Object.hasOwn(LT,x.lt) && recordCall(x);
+    const row = {...x, lt:x.lt ?? 'one'};   // 重さの種類が無い時だけ片手。届いている種類は変えない
+    if (!Object.hasOwn(LT,row.lt)) return false;
+    if (callMatch(row)) return recordCall(row);
+    if (exercises.some(e=>e.id===id)) return false;   // 本人が名前を変えた種目は触らない
+    exercises.push({id, name:x.name, muscle:'胸'});
+    if (recordCall(row)) return true;
+    exercises.pop();   // 数値が不正で記録できない時は種目も増やさない
+    return false;
+  }
   function receiveCalls(rows) {
     const c=coach();
     let changed=false;
@@ -772,9 +786,9 @@
       if (i<0) { c.callRows.push(x); changed=true; }
       else if (JSON.stringify(c.callRows[i])!==JSON.stringify(x)) { c.callRows[i]=x; changed=true; }
       // 音声カウントも通常の履歴へ。編集中のセットは次回受信時に追加する。
-      if (!x.unknown && typeof x.warm==='boolean' && Object.hasOwn(LT,x.lt) &&
+      if (!x.unknown && typeof x.warm==='boolean' &&
           !logs.some(l=>l.id===editId && l.date===x.date && l.exId===callMatch(x)?.id) &&
-          recordCall(x)) changed=true;
+          recordReceived(x)) changed=true;
     }
     if (changed) {
       persist(); queueBrain('call');
