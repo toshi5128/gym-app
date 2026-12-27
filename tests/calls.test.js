@@ -101,3 +101,23 @@ describe('通話の自動記録：胸の2種目の自動登録', () => {
     expect(a.logs).toHaveLength(0)
   })
 })
+
+describe('会話で報告した記録：届いた種目の自動登録（v101）', () => {
+  const add = { id: 'abcrunch', muscle: '腹' }, AB = 'アブドミナルクランチ'
+  it('種目の印つきなら、その部位で登録して記録する。2回受け取っても増えない', () => {
+    const a = app(), rows = [row(1, AB, { lt: 'machine', add }), row(2, AB, { lt: 'machine', add })]
+    a.receive(rows); a.receive(rows)
+    expect(a.exercises).toEqual([{ id: 'abcrunch', name: AB, muscle: '腹' }])
+    expect(a.logs.map(l => l.sets.length)).toEqual([2])
+  })
+  it('印がおかしい時・数値が不正な時は、種目を足さない', () => {
+    const a = app()
+    a.receive([row(1, AB, { lt: 'machine', add: { id: '<b>', muscle: '腹' } }), row(2, AB, { lt: 'machine', add: { id: 'abcrunch', muscle: 'x' } }), row(3, AB, { lt: 'machine', add, r: 0 })])
+    expect([a.exercises, a.logs]).toEqual([[], []])
+  })
+  it('同じ名前の種目がもうあれば、それに記録する', () => {
+    const a = app({ exercises: [{ id: 'mine', name: AB, muscle: '腹' }] })
+    a.receive([row(1, AB, { lt: 'machine', add })])
+    expect(a.exercises).toHaveLength(1); expect(a.logs[0].exId).toBe('mine')
+  })
+})

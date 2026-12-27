@@ -764,13 +764,15 @@
   // 未登録でも通話から自動登録する種目（この2つの胸の種目だけ）。IDは固定＝別の端末と同期しても二重にならない。
   const CALL_CHEST = { 'インクラインダンベルプレス':'incdbp', 'ケーブルフライ':'cablefly' };
   function recordReceived(x) {
-    const id = Object.hasOwn(CALL_CHEST,x.name) ? CALL_CHEST[x.name] : null;
+    // PCの手入力の記録は、足す種目（id・部位）を持って届く
+    const add = x.add && /^[a-z]{3,20}$/.test(x.add.id) && ['胸','背中','肩','脚','腕','腹'].includes(x.add.muscle) ? x.add : null;
+    const id = Object.hasOwn(CALL_CHEST,x.name) ? CALL_CHEST[x.name] : add ? add.id : null;
     if (!id) return Object.hasOwn(LT,x.lt) && recordCall(x);
     const row = {...x, lt:x.lt ?? 'one'};   // 重さの種類が無い時だけ片手。届いている種類は変えない
     if (!Object.hasOwn(LT,row.lt)) return false;
     if (callMatch(row)) return recordCall(row);
     if (exercises.some(e=>e.id===id)) return false;   // 本人が名前を変えた種目は触らない
-    exercises.push({id, name:x.name, muscle:'胸'});
+    exercises.push({id, name:x.name, muscle:Object.hasOwn(CALL_CHEST,x.name) ? '胸' : add.muscle});
     if (recordCall(row)) return true;
     exercises.pop();   // 数値が不正で記録できない時は種目も増やさない
     return false;
