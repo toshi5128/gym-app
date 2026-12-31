@@ -109,8 +109,11 @@
 
   // その種目の過去の重さから「使える最小の刻み」を推定（ダンベル2kg・マシン2.3kg など）。無ければ既定
   function inferInc(logs, exId, lt) {
-    const ws = new Set();
-    for (const l of logs) if (l.exId === exId) for (const s of (l.sets || []).concat(l.warm || [])) { const w = num(s.w); if (w > 0) ws.add(w); }
+    // マシンはジムごとに刻みが違う。最近60日に3種類以上の重さがあれば、そこだけで見る（2026-12-31 レッグプレスは9kg刻みなのに、前のジムの記録で5kgと出ていた）
+    const mine = logs.filter(l => l.exId === exId), last = mine.reduce((m, l) => l.date > m ? l.date : m, '');
+    const omosa = L => { const o = new Set(); for (const l of L) for (const s of (l.sets || []).concat(l.warm || [])) { const w = num(s.w); if (w > 0) o.add(w); } return o; };
+    const chikai = lt === 'machine' && last ? omosa(mine.filter(l => dayDiff(l.date, last) <= 60)) : new Set();
+    const ws = chikai.size >= 3 ? chikai : omosa(mine);
     const a = [...ws].sort((x, y) => x - y); let m = Infinity;
     for (let i = 1; i < a.length; i++) { const d = r2(a[i] - a[i - 1]); if (d >= 0.5 && d < m) m = d; }
     const def = lt === 'one' ? 2 : lt === 'machine' ? 2.5 : 2.5;
