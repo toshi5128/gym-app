@@ -56,6 +56,8 @@
 - 画面＝`coach-ui.js`（今日タブの一番上のHOMEカード・全画面のトレーニング画面・設定タブの「第2の脳との同期」）／`coach-stats.js`（分析タブの一番上）／`coach.css`（深緑×黒×白）。index.html は読み込み3行＋css1行だけ。
 - 記録は**今までと同じ logs** に入れる（`sid`=トレーニングID・`form`=フォーム条件・`lt`=重さの種類・set.`side/rir/pain/fb/t/rest`を足しただけ）。ウォームアップは `warm`（判定・ベスト・総負荷に入れない）。
 - コーチの設定・区切り・ChatGPTで決めたメニューは **`settings.coach`**（cfg/plans/policies/sessions/active/checkin/profile/focus/rt）。settings に入れたのは、クラウド同期とももへの受け渡しに**変更なしで乗る**ため。
+- PC（第2の脳）は `thought-engine/engine/atlas-runtime/` の写しで計算する。coach-core.js・coach-cli.js を直したら、そこへも写す。
+- **案に出さない種目＝`settings.coach.ng`**（名前の一部。はじめは `NG_DEFAULT`＝スクワット。股関節が痛くなるため・2026-12-31 本人）。自動の案・追加の提案・ChatGPT採用の案から外れる。手での記録と過去の記録はそのまま。
 - 休憩タイマーは**終わる時刻（active.restEndsAt）を保存**。画面を閉じても・再読み込みしても残りがずれない。
 - 第2の脳：スマホ→もも（`/api/life`・hayato-sync.js と同じ宛先と合言葉）→ `hayato/life.py` が `thought-engine/engine/te_atlas.py` をすぐ実行 → `notes/share/筋トレの今.md`（要約）＋`notes/atlas/`（全履歴）→ te_karte（10分ごと）で最新カルテ。PCが止まっている間はスマホに残り、つながった時に送る（30秒→2分→10分でやり直し）。
 - ChatGPT→ATLAS：本人が ChatGPT で「ATLAS採用」と書いた物だけ（te_atlas.py が会話の取り込みから拾う）→ `/api/life/atlas` → アプリが受け取る。貼り付けでも取り込める（設定タブ）。

@@ -20,7 +20,7 @@ function readData(p) {
 function todayJST() { const t = new Date(Date.now() + 9 * 3600e3); return t.toISOString().slice(0, 10); }
 
 if (cmd === 'summary') {
-  const d = readData(file); const today = arg || todayJST();
+  const d = readData(file); d.coach.ng = d.coach.ng || C.NG_DEFAULT; const today = arg || todayJST();
   const out = C.summary({ logs: d.logs, exercises: d.exercises, coach: d.coach, routines: d.routines || d.coach.rt, date: today, nextDate: C.addDays(today, d.logs.some(l => l.date === today) ? 1 : 0) });
   out.review=out.lastSession ? C.sessionReview(d.logs,d.exercises,d.coach,out.lastSession.date) : [];
   out.source = d.source; out.at = d.at;

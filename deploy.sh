@@ -26,6 +26,7 @@ sed -i "s/atlas-v${cur}/atlas-v${next}/" index.html
 git add -A
 git commit -q -m "${msg} (v${next})
 
-Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VxF6sjCzpJnHRiofEA8yXm"
 git push origin main
 echo "=== deployed atlas-v${next} ==="

@@ -22,6 +22,7 @@
     c.v = 1; c.cfg = c.cfg || {}; c.plans = c.plans || []; c.policies = c.policies || []; c.sessions = c.sessions || [];
     c.callRows = c.callRows || []; c.callResolved = c.callResolved || {}; c.imported = c.imported || {};
     c.focus = C.focusOf(c);
+    c.ng = c.ng || C.NG_DEFAULT.slice();   // 案に出さない種目
     c.profile = Object.assign({ height: 177, birth: '1993-01-28' }, c.profile || {});
     c.checkin = c.checkin || {};
     c.rt = (typeof routines !== 'undefined' ? routines : []).map(r => ({ id: r.id, name: r.name }));   // PCで部位名を引くため

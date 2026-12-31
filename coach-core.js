@@ -29,6 +29,9 @@
     const calf=x=>/カーフ|ふくらはぎ|腓腹筋|ヒラメ筋|下腿三頭筋|かかと上げ|踵上げ|calf|calves/i.test(String(x||'').normalize('NFKC'));
     return calf(e?.name)||calf(e?.muscle)||!!coach?.cfg?.[e?.id]?.targets?.some(calf);
   }
+  // 案に出さない種目：カーフと、本人が痛みなどでやらない種目（coach.ng＝名前の一部。記録・過去の数字はそのまま残す）
+  const NG_DEFAULT=['スクワット'];                                    // 2026-12-31 本人「股関節が痛くなるからやらない」
+  function isNg(e,coach){ return isCalf(e,coach)||(coach?.ng||[]).some(x=>x&&String(e?.name||'').normalize('NFKC').includes(x)); }
   function exerciseTargets(e,coach){
     if(isCalf(e,coach))return ['ふくらはぎ'];
     const own=coach?.cfg?.[e?.id]?.targets;
@@ -310,7 +313,7 @@
     if(tired) ck.cond=4;
     // ChatGPTで本人が決めたメニュー（その日 or 日付なしで未使用・同じ部位）を優先
     const plan = (coach.plans || []).map(p=>({...p,items:(p.items||[]).filter(it=>
-      !isCalf(it,coach)&&!isCalf(exMap[it.exId]||exList.find(e=>e.name===it.name),coach)
+      !isNg(it,coach)&&!isNg(exMap[it.exId]||exList.find(e=>e.name===it.name),coach)
     )})).filter(p=>p.items.length).filter(p => !p.used && (p.date === today || (!p.date && (!p.part || p.part === part)))).sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))[0];
     let picks;
     if (plan && plan.items && plan.items.length && plan.mode !== 'targets') {
@@ -320,7 +323,7 @@
       const score = {}, pos = {}, from = addDays(today, -120);
       const byDate = {};
       for (const l of logs) {
-        const e = exMap[l.exId]; if (!e || isCalf(e,coach) || l.date>today || partOfEntry(l, exMap, rtMap) !== part || !workSets(l).length) continue;
+        const e = exMap[l.exId]; if (!e || isNg(e,coach) || l.date>today || partOfEntry(l, exMap, rtMap) !== part || !workSets(l).length) continue;
         const w = l.date >= from ? 3 : 1; score[l.exId] = (score[l.exId] || 0) + w;
         (byDate[l.date] || (byDate[l.date] = [])).push(l);
       }
@@ -329,7 +332,7 @@
       let n = N_BY_TIME[ck.time || 0] || 6; if (ck.cond === 4) n = Math.max(2, n - 1);
       let ids = Object.keys(score).sort((a, b) => score[b] - score[a]);
       // 枠を先に確保。履歴がない種目は、必要な部位の候補がほかにない時だけ使う。
-      const pool=[...new Set([...ids,...exList.filter(e=>!isCalf(e,coach)&&(PART_MUSCLE[e.muscle]||e.muscle)===part).map(e=>e.id)])];
+      const pool=[...new Set([...ids,...exList.filter(e=>!isNg(e,coach)&&(PART_MUSCLE[e.muscle]||e.muscle)===part).map(e=>e.id)])];
       const get=id=>exerciseTargets(exMap[id],coach);
       const names=new Set(), chosen=[];
       const select=id=>{
@@ -532,7 +535,7 @@
     const sets=Math.min(2,18-done,pick.sets);
     return {pick,sets,note:pick.name+'　'+pick.repMin+'〜'+pick.repMax+'回 × '+sets+'セット目安。休憩'+pick.rest+'秒。無理なくできる重さで。'};
   }
-  const API = { advice, focusOf, sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
+  const API = { NG_DEFAULT, advice, focusOf, sessionReview, PARTS, DEFAULT_FOCUS, EFFORT, LOAD_TYPES, KIND_DEF, e1rm, addDays, dayDiff, targetsOf, kindOf, loadTypeOf, uniOf, inferInc, cfgFor, pairSets, workSets, volume, topOf, bestE1, lastEntry, judge, nextSet, bestsBefore, prOf, dayParts, lastByPart, weekly, series, stalls, growth, nextPart, buildMenu, parsePlan, parseItem, summary, condOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.COACH = API;
 })(typeof window !== 'undefined' ? window : globalThis);
